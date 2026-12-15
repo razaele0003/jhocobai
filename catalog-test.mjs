@@ -73,3 +73,37 @@ assert.equal(provider((await catalog("folk", "All", signal))[0]), "Audius");
 console.log(
   "Jamendo priority, validation, failover and download permissions passed",
 );
+
+let location;
+const out = {
+  setHeader(k, v) {
+    if (k === "Location") location = v;
+  },
+  status(n) {
+    this.code = n;
+    return this;
+  },
+  end() {},
+  json() {},
+};
+for (const [item, expected] of [
+  [track, 302],
+  [{ ...track, audiodownload_allowed: false }, 403],
+  [{ ...track, id: "124" }, 403],
+  [
+    { ...track, audiodownload: "https://example.com/download/track/123/mp32/" },
+    502,
+  ],
+]) {
+  location = null;
+  global.fetch = async (url) => {
+    assert.equal(new URL(url).searchParams.get("id"), "123");
+    return Response.json({ headers: { status: "success" }, results: [item] });
+  };
+  await handler({ ...req, query: { download: "123" } }, out);
+  assert.equal(out.code, expected);
+  assert.equal(location, expected === 302 ? track.audiodownload : null);
+}
+console.log(
+  "Artist file redirect, revoked permissions, track ID and host checks passed",
+);

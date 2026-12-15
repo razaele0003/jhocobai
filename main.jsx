@@ -237,11 +237,15 @@ function App() {
         return (
           <a
             className="track-download"
-            href={"https://www.jamendo.com/track/" + t.id.slice(8)}
+            href={
+              (import.meta.env.VITE_API_ORIGIN || "") +
+              "/api/jamendo?download=" +
+              t.id.slice(8)
+            }
             target="_blank"
             rel="noopener noreferrer"
             title="Download on Jamendo"
-            aria-label={"Download on Jamendo ?" + t.title + "?"}
+            aria-label={"Download from Jamendo " + t.title}
           >
             <Download />
           </a>

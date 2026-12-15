@@ -37,7 +37,7 @@ Start an audio track to use the Android media notification and lock-screen contr
 
 Select **Downloadable** on Home or Search to limit discovery, recommendations and suggestions to tracks marked for download. The setting stays on this device. **All music** restores streaming results. Your existing library and queue are preserved. On the web the arrow opens the provider?s file, which some browsers play directly. Use the browser?s save option in that case.
 
-Tap the download arrow beside the queue in Now Playing to save the current track while playback continues. A cloud indicates a streaming-only track. If a Jamendo artist allows downloads, the arrow opens their track page for the download.
+Tap the download arrow beside the queue in Now Playing to save the current track while playback continues. A cloud indicates a streaming-only track. If a Jamendo artist allows downloads, the arrow checks the current permission and opens the file from Jamendo in your browser. The Android app keeps Jamendo playback online.
 
 On Android, use the download arrow on eligible tracks. The check mark means a local copy is ready. Open **Library &rarr; Downloads** to play saved tracks without a connection. Tap the check mark to remove a copy. Uninstalling removes downloads. Files stay inside the Android app and are limited to 250 MiB each.
 
