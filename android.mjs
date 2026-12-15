@@ -1,5 +1,14 @@
 ﻿import sharp from "sharp";
 import { readFileSync, writeFileSync } from "node:fs";
+const gradle = "android/app/build.gradle";
+const version = JSON.parse(readFileSync("package.json", "utf8")).version;
+const buildNumber = Number(process.env.GITHUB_RUN_NUMBER || 1);
+writeFileSync(
+  gradle,
+  readFileSync(gradle, "utf8")
+    .replace(/versionCode \d+/, "versionCode " + buildNumber)
+    .replace(/versionName "[^"]+"/, 'versionName "' + version + '"'),
+);
 const res = "android/app/src/main/res/";
 for (const [density, size] of Object.entries({
   mdpi: 48,
