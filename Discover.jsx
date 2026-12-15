@@ -1,4 +1,5 @@
-﻿import React, {
+import Cover from "./Cover.jsx";
+import React, {
   useEffect,
   useRef,
   useState,
@@ -284,11 +285,7 @@ export default function Discover({
           {songs.map((t, i) => (
             <div className="pick" key={t.id}>
               <button {...option(i + choices.length)}>
-                <img
-                  alt=""
-                  src={t.image || "/icon.svg"}
-                  onError={(e) => (e.currentTarget.src = "/icon.svg")}
-                />
+                <Cover track={t} />
                 <div>
                   <strong>{t.title}</strong>
                   <span>Song · {t.artist}</span>

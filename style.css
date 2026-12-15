@@ -530,7 +530,7 @@ form input::placeholder {
   color: #b3aebf;
 }
 .cards img {
-  background: #312942 url(/icon.svg) center/48px no-repeat;
+  background: #312942;
 }
 .chips button.chosen:hover {
   background: #d6c1ff;

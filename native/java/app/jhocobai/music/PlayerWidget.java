@@ -28,6 +28,10 @@ public class PlayerWidget extends AppWidgetProvider {
         if(manager.getAppWidgetIds(name).length==0)return;
         RemoteViews views=new RemoteViews(ctx.getPackageName(),R.layout.player_widget);
         boolean ready=player!=null&&player.getCurrentMediaItem()!=null;
+        PlaybackService active=PlaybackService.active;
+        if(ready && active!=null && active.widgetCover!=null)
+            views.setImageViewBitmap(R.id.cover,active.widgetCover);
+        else views.setImageViewResource(R.id.cover,ready?android.R.drawable.ic_media_play:R.mipmap.ic_launcher);
         views.setTextViewText(R.id.track,ready?player.getMediaMetadata().title:"Jhocobai");
         views.setTextViewText(R.id.artist,ready?player.getMediaMetadata().artist:"Tap to choose a song");
         boolean playing=ready && player.getPlayWhenReady();

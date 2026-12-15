@@ -68,15 +68,39 @@ public class MusicPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void cover(PluginCall call) {
+        JSObject song=call.getObject("song");
+        if(song==null){call.reject("Missing song");return;}
+        Artwork.request(getContext(),song,false,file->{
+            JSObject out=new JSObject();
+            if(file!=null)out.put("uri",android.net.Uri.fromFile(file).toString());
+            call.resolve(out);
+        });
+    }
+
     @PluginMethod public void offline(PluginCall call) {
         Context ctx=getContext().getApplicationContext();
         files.execute(()->{
             try {
                 String action=call.getString("action","");
-                if ("save".equals(action)) OfflineStore.download(ctx,call.getObject("song"));
+                if ("save".equals(action)) {
+                    JSObject song=call.getObject("song");
+                    OfflineStore.download(ctx,song);
+                    Artwork.request(ctx,song,true,file->{});
+                }
                 if ("remove".equals(action)) {
                     File file=OfflineStore.file(ctx,call.getString("id"));
                     if(file.exists()&&!file.delete()) throw new java.io.IOException();
+                    Artwork.saved(ctx,call.getString("id")).delete();
+                }
+                if ("check".equals(action)) {
+                    JSONArray tracks=call.getArray("songs",new JSArray());
+                    for(int i=0;i<tracks.length();i++){
+                        org.json.JSONObject track=tracks.getJSONObject(i);
+                        String id=track.getString("id");
+                        if(OfflineStore.file(ctx,id).isFile()&&!Artwork.saved(ctx,id).exists())
+                            Artwork.request(ctx,track,false,file->{});
+                    }
                 }
                 JSArray ids=new JSArray();
                 JSONArray check=call.getArray("ids",new JSArray());

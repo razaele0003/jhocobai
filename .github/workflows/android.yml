@@ -19,6 +19,8 @@ jobs:
       - run: npm run build
         env:
           VITE_API_ORIGIN: ${{ vars.VITE_API_ORIGIN }}
+      - name: Verify artwork and Android UI behavior
+        run: node cover-test.mjs && node android-ui-test.mjs
       - run: npx cap add android && node android.mjs
       - run: cd android && bash gradlew assembleRelease
       - name: Sign and verify Android package
@@ -36,7 +38,7 @@ jobs:
           "$tools" sign --ks "$key" --ks-type PKCS12 --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD \
             --out Jhocobai.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$tools" verify --verbose --print-certs Jhocobai.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: github.ref == 'refs/heads/main'
         with:
           name: Jhocobai

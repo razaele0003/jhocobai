@@ -29,6 +29,8 @@ public class PlaybackService extends MediaSessionService {
     int generation;
     boolean retried;
     int directIndex = -1;
+    android.graphics.Bitmap widgetCover;
+    int artworkRequest;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -66,6 +68,7 @@ public class PlaybackService extends MediaSessionService {
             @Override public void onMediaItemTransition(MediaItem item, int reason) {
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) retried = false;
                 error = "";
+                updateCover(item);
                 refresh();
             }
             @Override public void onIsPlayingChanged(boolean playing) { refresh(); }
@@ -92,6 +95,32 @@ public class PlaybackService extends MediaSessionService {
         refresh();
     }
 
+    private void updateCover(MediaItem item) {
+        int ticket=++artworkRequest;
+        widgetCover=null;
+        if(item==null)return;
+        int index=player.getCurrentMediaItemIndex();
+        JSONObject track=queue.optJSONObject(index);
+        if(track==null || !item.mediaId.equals(track.optString("id")))return;
+        Artwork.request(this,track,true,file->{
+            if(file==null || active!=this || ticket!=artworkRequest)return;
+            MediaItem current=player.getCurrentMediaItem();
+            if(current==null || !current.mediaId.equals(item.mediaId) || player.getCurrentMediaItemIndex()!=index)return;
+            try {
+                byte[] bytes=Artwork.readFile(file);
+                android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
+                opts.inSampleSize=2;
+                widgetCover=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
+                if(!java.util.Arrays.equals(current.mediaMetadata.artworkData,bytes)){
+                    MediaMetadata metadata=current.mediaMetadata.buildUpon()
+                        .setArtworkData(bytes,MediaMetadata.PICTURE_TYPE_FRONT_COVER).build();
+                    player.replaceMediaItem(index,current.buildUpon().setMediaMetadata(metadata).build());
+                }
+                refresh();
+            } catch(java.io.IOException ignored) {}
+        });
+    }
+
     MediaItem item(JSONObject song, boolean alternate) throws Exception {
         String id = song.getString("id");
         File local = OfflineStore.file(this,id);
@@ -104,8 +133,6 @@ public class PlaybackService extends MediaSessionService {
         }
         MediaMetadata.Builder meta = new MediaMetadata.Builder().setTitle(song.optString("title"))
             .setArtist(song.optString("artist")).setIsPlayable(true);
-        String image = song.optString("image");
-        if (image.startsWith("https://")) meta.setArtworkUri(Uri.parse(image));
         return new MediaItem.Builder().setMediaId(id).setUri(uri).setMediaMetadata(meta.build()).build();
     }
 

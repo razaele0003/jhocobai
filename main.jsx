@@ -21,13 +21,14 @@ import {
   Shuffle,
   Headphones,
 } from "lucide-react";
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import Cover, { music } from "./Cover.jsx";
+import { Capacitor } from "@capacitor/core";
 import "./style.css";
 import Discover from "./Discover.jsx";
 import { catalog, directLink, streamRoutes, provider } from "./catalog.js";
 import { readShelf, updateShelf, recommendations } from "./personal.js";
 const android = Capacitor.getPlatform() === "android";
-const music = registerPlugin("JhocoMusic");
+
 const time = (n) =>
   Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
 function saved(key, initial) {
@@ -43,16 +44,6 @@ function saved(key, initial) {
     }
   }, [key, value]);
   return [value, set];
-}
-function cover(t) {
-  return (
-    <img
-      alt=""
-      decoding="async"
-      src={t?.image || "/icon.svg"}
-      onError={(e) => (e.currentTarget.src = "/icon.svg")}
-    />
-  );
 }
 function videoId(q) {
   try {
@@ -159,7 +150,7 @@ function App() {
     if (!android) return;
     const ids = downloads.map((t) => t.id);
     music
-      .offline({ action: "check", ids })
+      .offline({ action: "check", ids, songs: downloads })
       .then((result) =>
         setDownloads((old) =>
           old.filter((t) => !ids.includes(t.id) || result.ids.includes(t.id)),
@@ -538,7 +529,7 @@ function App() {
                       onPointerDown={() => prepare(t)}
                       onClick={() => start(i, mixTracks)}
                     >
-                      {cover(t)}
+                      <Cover track={t} />
                       <strong>{t.title}</strong>
                       <span>{t.artist}</span>
                     </button>
@@ -643,7 +634,7 @@ function App() {
                   onClick={() => start(i)}
                 >
                   <em>{i + 1}</em>
-                  {cover(t)}
+                  <Cover track={t} />
                   <div>
                     <strong className={current?.id === t.id ? "accent" : ""}>
                       {t.title}
@@ -711,7 +702,7 @@ function App() {
           onEnded={() => (repeat ? start(index, queue) : next(1))}
         />
         <div className="now">
-          {cover(current)}
+          <Cover track={current} />
           <div>
             <strong>{current?.title || "Jhocobai"}</strong>
             <span>

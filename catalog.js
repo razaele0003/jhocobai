@@ -31,6 +31,25 @@ async function json(url, signal, timeout = 5500) {
   return response.json();
 }
 
+export function artworkSources(art) {
+  const main = art?.["480x480"] || art?.["150x150"] || art?.["1000x1000"];
+  if (!main?.startsWith("https://")) return [];
+  const path = main.match(
+    /^https:\/\/[^/]+(\/content\/[a-zA-Z0-9_-]+\/\d+x\d+\.jpg)$/,
+  )?.[1];
+  const mirrors = path
+    ? (art.mirrors || [])
+        .filter((host) => /^https:\/\/[a-z0-9.-]+$/i.test(host))
+        .slice(0, 3)
+        .map((host) => host + path)
+    : [];
+  return [
+    ...new Set(
+      [main, ...mirrors, art["150x150"], art["1000x1000"]].filter(Boolean),
+    ),
+  ];
+}
+
 export async function catalog(query, genre, signal, limit = 30) {
   const params = new URLSearchParams({ limit, app_name: "Jhocobai" });
   if (query) params.set("query", query);
@@ -56,7 +75,8 @@ export async function catalog(query, genre, signal, limit = 30) {
         title: t.title,
         artist: t.user.name,
         genre: t.genre,
-        image: t.artwork?.["480x480"],
+        image: artworkSources(t.artwork)[0],
+        artworkBackups: artworkSources(t.artwork).slice(1),
         duration: t.duration,
         downloadable:
           t.is_downloadable === true && t.is_download_gated === false,
@@ -96,7 +116,7 @@ export async function catalog(query, genre, signal, limit = 30) {
         stream: t.url,
         downloadable: true,
         source: t.foreign_landing_url,
-        image: "/dusk.webp",
+        image: t.thumbnail || null,
       }));
     if (matches.length || limit < 10) return matches;
     empty = true;
