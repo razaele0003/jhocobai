@@ -1,7 +1,7 @@
 <p align="center"><img src="public/icon.svg" width="80" alt="Jhocobai sunglasses icon"></p>
 <h1 align="center">Jhocobai</h1>
 <p align="center">Discover music, build playlists and keep listening as you browse.</p>
-<p align="center"><a href="https://jhocobai.vercel.app/"><strong>Open the web player</strong></a> &middot; <a href="#android-testing">Get the Android test build</a> &middot; <a href="#deploy-to-vercel">Deploy your own</a></p>
+<p align="center"><a href="https://jhocobai.vercel.app/"><strong>Open the web player</strong></a> &middot; <a href="https://github.com/razaele0003/jhocobai/releases/latest/download/Jhocobai.apk"><strong>Download Android APK</strong></a> &middot; <a href="#deploy-to-vercel">Deploy your own</a></p>
 
 ## Web player
 
@@ -27,9 +27,11 @@ The home mix uses current Audius trends. Genre filters change the mix. Select a 
 
 To test locally, use Node 22.12+ and run `npm ci`, then `npm run dev`. Use `vercel dev` for the server function. For the live browser test, run `npm run build`, install Chrome or run `npx playwright install chromium`, then `node smoke.mjs`. The test depends on a working Audius connection.
 
-## Android testing
+## Android download
 
-Open [Android APK runs](https://github.com/razaele0003/jhocobai/actions/workflows/android.yml), choose a successful build and download the Jhocobai artifact. Extract app-debug.apk. This is a test build with a temporary debug signature. Back up any important lists before uninstalling an older build if signatures differ. A store release needs a stable private signing key.
+[Download the signed Jhocobai APK](https://github.com/razaele0003/jhocobai/releases/latest/download/Jhocobai.apk) or [view release notes and checksums](https://github.com/razaele0003/jhocobai/releases/latest). Open the downloaded APK on Android to install it.
+
+If you previously installed a debug build, Android will require you to uninstall it before installing the signed release. Uninstalling clears local playlists, likes and history. Save a copy of any important track names first.
 
 The APK bundles the website assets. To enable title search in the APK after deployment, add a GitHub Actions **variable** named `VITE_API_ORIGIN` containing the public Vercel HTTPS origin without a trailing slash. Run the workflow again. Only the public URL belongs in this variable.
 

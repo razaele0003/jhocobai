@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   House,
+  Download,
   Heart,
   Search,
   Library,
@@ -277,6 +278,17 @@ function App() {
               <Radio />
             </button>
           </form>
+          {!Capacitor.isNativePlatform() && (
+            <a
+              className="apk-download"
+              href="https://github.com/razaele0003/jhocobai/releases/latest/download/Jhocobai.apk"
+              aria-label="Download Jhocobai APK for Android"
+              title="Download Jhocobai for Android"
+            >
+              <Download aria-hidden="true" />
+              <span>Download APK</span>
+            </a>
+          )}
           <img src="/icon.svg" alt="Jhocobai" />
         </header>
         {home && (

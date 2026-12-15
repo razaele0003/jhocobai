@@ -123,6 +123,35 @@ header {
   justify-content: space-between;
   padding: 20px 0;
 }
+.apk-download {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-left: auto;
+  gap: 8px;
+  padding: 0 16px;
+  min-height: 44px;
+  border-radius: 24px;
+  background: var(--purple);
+  color: #171020;
+}
+.apk-download span {
+  color: inherit;
+  font-size: 14px;
+  font-weight: 700;
+}
+.apk-download:hover,
+.apk-download:focus-visible {
+  background: #dfcdff;
+  color: #171020;
+}
+.apk-download svg {
+  width: 18px;
+  height: 18px;
+}
+header form {
+  min-width: 0;
+}
 form {
   border-radius: 30px;
   padding: 2px 8px 2px 18px;
@@ -354,6 +383,28 @@ input[type="range"] {
   margin-bottom: 8px;
 }
 @media (max-width: 760px) {
+  header:has(.apk-download) form > svg {
+    display: none;
+  }
+  header:has(.apk-download) form {
+    padding-right: 2px;
+  }
+  header:has(.apk-download) form button {
+    padding: 6px;
+  }
+  header:has(.apk-download) form input {
+    text-overflow: ellipsis;
+  }
+  .apk-download + img {
+    display: none;
+  }
+  .apk-download {
+    padding: 0 12px;
+    gap: 5px;
+  }
+  .apk-download span {
+    font-size: 13px;
+  }
   body {
     --side: 0px;
     --bottom: 137px;
