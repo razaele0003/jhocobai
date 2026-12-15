@@ -61,7 +61,31 @@ try {
       },
     };
   });
-  await p.route("**/api/jamendo?*", (r) => r.fulfill({ status: 503 }));
+  const query = "Ako ang bagyo";
+  const target = "Shean - ako ang bagyo (Lyrics)";
+  const sources = new Set();
+  await p.route("https://api.openverse.org/**", (r) => {
+    sources.add("openverse");
+    return r.fulfill({ json: { results: [] } });
+  });
+  await p.route("https://archive.org/advancedsearch.php*", (r) => {
+    sources.add("archive");
+    return r.fulfill({ json: { response: { docs: [] } } });
+  });
+  await p.route("**/api/jamendo?*", (r) => {
+    if (!new URL(r.request().url()).searchParams.get("q"))
+      return r.fulfill({ json: [] });
+    sources.add("jamendo");
+    return r.fulfill({
+      json: Array.from({ length: 30 }, (_, i) => ({
+        id: "jamendo:" + i,
+        title: "Ako " + i,
+        artist: "Other",
+        duration: 123,
+        stream: "https://prod-1.storage.jamendo.com/?trackid=" + i,
+      })),
+    });
+  });
   await p.route("https://api.audius.co/**", (r) =>
     r.fulfill({
       json: {
@@ -77,6 +101,23 @@ try {
       },
     }),
   );
+  await p.route("**/tracks/search?*", (r) => {
+    sources.add("audius");
+    return r.fulfill({
+      json: {
+        data: [
+          {
+            id: "bagyo",
+            title: target,
+            user: { name: "YOWPAR" },
+            duration: 180,
+            is_streamable: true,
+            is_downloadable: false,
+          },
+        ],
+      },
+    });
+  });
   await p.route("**/api/youtube?*", (r) =>
     r.fulfill({
       json: [{ id: "abcdefghijk", artist: "Artist", title: "Music video" }],
@@ -95,6 +136,40 @@ try {
   await p.reload();
   await p.locator('[title="Save offline"]').waitFor();
   assert.equal(await p.locator(".song").count(), 1);
+  const field = p.getByRole("combobox");
+  await field.fill(query);
+  await field.press("Enter");
+  await p.locator(".song").getByText(target, { exact: true }).waitFor();
+  await p.locator(".song").nth(30).waitFor();
+  assert.equal(await p.locator(".song strong").first().textContent(), target);
+  assert.equal(await field.inputValue(), query);
+  assert.equal(sources.size, 4);
+  await p.getByText("Downloadable", { exact: true }).click();
+  await p.getByText(/No downloadable matches/).waitFor();
+  await field.press("Enter");
+  await p.locator(".song").getByText(target, { exact: true }).waitFor();
+  assert.equal(
+    await p
+      .getByText("All music", { exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  if (process.env.VITE_API_ORIGIN || process.env.GITHUB_ACTIONS) {
+    await p.route("https://www.youtube.com/embed/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "Video" }),
+    );
+    await p.locator(".music-results button").first().click();
+    await p.locator("iframe").waitFor();
+    await p
+      .locator(".background-track")
+      .getByText(target, { exact: false })
+      .click();
+    await p.locator("iframe").waitFor({ state: "detached" });
+    await p.locator(".now").getByText(target, { exact: true }).waitFor();
+    await p.locator('[title="Pause"]').click();
+  }
+  await p.locator("nav").getByText("Home").click();
+  await p.locator('[title="Save offline"]').waitFor();
   await p.getByText("All music", { exact: true }).click();
   await p.locator(".song").nth(1).waitFor();
   await p.locator(".song").first().click();

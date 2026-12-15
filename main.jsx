@@ -28,6 +28,7 @@ import "./style.css";
 import Discover from "./Discover.jsx";
 import {
   catalog,
+  audioForSearch,
   downloadUrl,
   directLink,
   findBackup,
@@ -68,7 +69,7 @@ function videoId(q) {
   }
 }
 function App() {
-  const [downloadsOnly, setDownloadsOnly] = saved(
+  const [homeDownloads, setHomeDownloads] = saved(
     android ? "android-offline-catalog" : "downloads-only",
     android,
   );
@@ -79,8 +80,16 @@ function App() {
     [term, submit] = useState(""),
     [genre, filter] = useState("All"),
     [status, message] = useState("Loading music…");
+  const [searchDownloads, setSearchDownloads] = useState(false);
+  const downloadsOnly = page === "Search" ? searchDownloads : homeDownloads;
+  const restrictCatalog = page === "Home" && homeDownloads;
   const tracks = useMemo(
-    () => (downloadsOnly ? results.filter(downloadUrl) : results),
+    () =>
+      downloadsOnly
+        ? results
+            .map((t) => (downloadUrl(t) ? t : t.alternates?.find(downloadUrl)))
+            .filter(Boolean)
+        : results,
     [results, downloadsOnly],
   );
   const [likes, like] = saved("likes", []),
@@ -403,6 +412,7 @@ function App() {
   const toggle = (t) =>
     like(liked(t) ? likes.filter((x) => x.id !== t.id) : [t, ...likes]);
   function navigate(p) {
+    setSearchDownloads(false);
     go(p);
     input.current?.reset(p === "Search");
     watch("");
@@ -432,7 +442,7 @@ function App() {
         genre,
         controller.signal,
         30,
-        downloadsOnly,
+        restrictCatalog,
         (partial) => {
           setTracks(partial);
           if (genre === "All" && term && partial.length)
@@ -475,7 +485,7 @@ function App() {
         message("Could not load music. Check your connection and retry.");
     });
     return () => controller.abort();
-  }, [term, genre, page, retry, offlineMode, downloadsOnly]);
+  }, [term, genre, page, retry, offlineMode, restrictCatalog]);
   useEffect(() => {
     const hide = () => {
       if (document.hidden) watch("");
@@ -485,7 +495,7 @@ function App() {
   }, []);
   useEffect(() => {
     setVideos([]);
-    if (offlineMode || downloadsOnly || page !== "Search" || !term) return;
+    if (offlineMode || page !== "Search" || !term) return;
     const origin = import.meta.env.VITE_API_ORIGIN || "";
     if (android && !origin) return;
     const controller = new AbortController();
@@ -498,8 +508,11 @@ function App() {
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [term, page, retry, downloadsOnly, offlineMode]);
+  }, [term, page, retry, offlineMode]);
+  const audioOption = video && term ? audioForSearch(tracks, term) : null;
   function openVideo(id) {
+    webRequest.current?.abort();
+    if (!android) audio.current.onerror = null;
     pause();
     go("Search");
     watch(id);
@@ -610,6 +623,39 @@ function App() {
         queue,
       );
   }
+  useEffect(() => {
+    if (android || !("mediaSession" in navigator) || !current || video) return;
+    const session = navigator.mediaSession;
+    if ("MediaMetadata" in window) {
+      session.metadata = new MediaMetadata({
+        title: current.title,
+        artist: current.artist,
+        album: provider(current),
+        artwork: current.image?.startsWith("https://")
+          ? [{ src: current.image }]
+          : [],
+      });
+    }
+    const actions = {
+      play: resume,
+      pause,
+      previoustrack: () => next(-1),
+      nexttrack: () => next(1),
+    };
+    for (const [name, action] of Object.entries(actions)) {
+      try {
+        session.setActionHandler(name, action);
+      } catch {}
+    }
+    return () => {
+      session.metadata = null;
+      for (const name of Object.keys(actions)) {
+        try {
+          session.setActionHandler(name, null);
+        } catch {}
+      }
+    };
+  }, [queue, index, video, shuffle]);
   function create(t) {
     const name = prompt("Playlist name")?.trim();
     if (!name) return;
@@ -669,16 +715,16 @@ function App() {
       <main>
         <header>
           <Discover
-            key={String(downloadsOnly) + String(offlineMode)}
+            key={String(offlineMode)}
             offlineMode={offlineMode}
-            downloadsOnly={downloadsOnly}
             {...{ history, recent, likes, lists, downloads, localCatalog }}
             searchRef={input}
             tracks={tracks}
             onAdd={add}
             onPlay={start}
             onSearch={(q) => {
-              const id = !offlineMode && !downloadsOnly && videoId(q);
+              setSearchDownloads(false);
+              const id = !offlineMode && videoId(q);
               if (id) {
                 submit("");
                 openVideo(id);
@@ -724,7 +770,8 @@ function App() {
                 className={value === downloadsOnly ? "chosen" : ""}
                 onClick={() => {
                   watch("");
-                  setDownloadsOnly(value);
+                  if (home) setHomeDownloads(value);
+                  else setSearchDownloads(value);
                 }}
               >
                 {value ? "Downloadable" : "All music"}
@@ -855,12 +902,29 @@ function App() {
                   allow="autoplay; encrypted-media; fullscreen"
                   allowFullScreen
                 />
+                {audioOption && (
+                  <button
+                    className="background-track"
+                    onClick={() => start(0, [audioOption])}
+                  >
+                    <Headphones aria-hidden="true" />
+                    <div>
+                      <strong>Play audio in background</strong>
+                      <span>
+                        {audioOption.title} &middot; {audioOption.artist}{" "}
+                        &middot; {provider(audioOption)}
+                      </span>
+                      <small>Starts a separate track from the beginning</small>
+                    </div>
+                  </button>
+                )}
                 <a href={"https://youtu.be/" + video} target="_blank">
                   Open on YouTube ↗
                 </a>
               </div>
             )}
-            {!downloadsOnly &&
+            {!offlineMode &&
+              !downloadsOnly &&
               page === "Search" &&
               term &&
               musicVideos.length > 0 && (
@@ -910,9 +974,11 @@ function App() {
               <p>
                 {offlineMode
                   ? "No saved songs here. Open Downloads to import music."
-                  : home || page === "Search"
-                    ? status
-                    : "Nothing here yet. Explore music on Home."}
+                  : page === "Search" && downloadsOnly && results.length
+                    ? "No downloadable matches. Select All music to see streaming results."
+                    : home || page === "Search"
+                      ? status
+                      : "Nothing here yet. Explore music on Home."}
                 {status.startsWith("Could") && home && (
                   <button onClick={() => reload(retry + 1)}>Retry</button>
                 )}
@@ -933,7 +999,9 @@ function App() {
                     </strong>
                     <span>
                       {t.artist}
-                      {provider(t) === "Jamendo" ? " · Jamendo" : ""}
+                      {page === "Search" || provider(t) === "Jamendo"
+                        ? " · " + provider(t)
+                        : ""}
                     </span>
                   </div>
                 </button>

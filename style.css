@@ -711,3 +711,21 @@ header {
   color: #d9caff;
   overflow-wrap: anywhere;
 }
+.video .background-track {
+  width: min(100%, 680px);
+  background: #282234;
+  text-align: left;
+  margin: 10px 0;
+  color: var(--purple);
+}
+.background-track div {
+  min-width: 0;
+}
+.background-track span {
+  color: white;
+}
+.background-track small {
+  display: block;
+  margin-top: 5px;
+  color: #c6c1d0;
+}

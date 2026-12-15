@@ -50,7 +50,6 @@ export function artworkSources(art) {
   ];
 }
 
-let jamendoDisabled = false;
 export function downloadUrl(track) {
   if (track.downloadable !== true || track.id.startsWith("jamendo:"))
     return null;
@@ -84,13 +83,14 @@ export async function catalog(
       signal.throwIfAborted();
       groups[i] = tracks;
       completed++;
-      if (tracks.length && onPartial) onPartial(mergeCatalog(groups, limit));
+      if (tracks.length && onPartial)
+        onPartial(mergeCatalog(groups, limit, query));
     } catch {}
   }
   const primaryJobs = [
     collect(1, audiusTracks(query, genre, signal, limit, downloadsOnly)),
   ];
-  if (!downloadsOnly && !jamendoDisabled)
+  if (!downloadsOnly)
     primaryJobs.push(collect(0, jamendoTracks(query, genre, signal, limit)));
   const extra = [];
   // Expand submitted searches without sending every keystroke to all four services.
@@ -110,7 +110,7 @@ export async function catalog(
   }
   signal.throwIfAborted();
   if (!completed) throw Error("Catalog unavailable");
-  return mergeCatalog(groups, limit);
+  return mergeCatalog(groups, limit, query);
 }
 const normalized = (value) =>
   (value || "").normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
@@ -128,7 +128,29 @@ export function sameRecording(a, b) {
     normalized(a.artist) === normalized(b.artist)
   );
 }
-export function mergeCatalog(groups, limit = 30) {
+// Prefer full song titles over provider matches for just one common word.
+const words = (value) =>
+  normalized(value)
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+function relevance(song, phrase, tokens) {
+  const title = words(song.title),
+    artist = words(song.artist);
+  if (title === phrase) return 6;
+  if ((" " + title + " ").includes(" " + phrase + " ")) return 5;
+  if (artist === phrase) return 4;
+  const text = title + " " + artist;
+  if (tokens.every((word) => text.includes(word))) return 3;
+  return tokens.filter((word) => text.includes(word)).length / tokens.length;
+}
+// Offer a separate audio result only when the title is relevant to the search.
+export function audioForSearch(tracks, query) {
+  const phrase = words(query);
+  if (!phrase) return null;
+  const tokens = phrase.split(" ");
+  return tracks.find((t) => relevance(t, phrase, tokens) >= 5) || null;
+}
+export function mergeCatalog(groups, limit = 30, query = "") {
   const merged = [],
     ids = new Set();
   for (let i = 0; i < Math.max(...groups.map((g) => g.length)); i++) {
@@ -145,7 +167,16 @@ export function mergeCatalog(groups, limit = 30) {
       } else merged.push({ ...song });
     }
   }
-  return merged.slice(0, limit);
+  const phrase = words(query);
+  if (phrase) {
+    const tokens = phrase.split(" ");
+    const scores = new Map(
+      merged.map((t) => [t.id, relevance(t, phrase, tokens)]),
+    );
+    merged.sort((a, b) => scores.get(b.id) - scores.get(a.id));
+  }
+  // Only the compact suggestion list and Home have a combined result cap.
+  return query && limit >= 10 ? merged : merged.slice(0, limit);
 }
 export async function findBackup(track, signal) {
   if (track.alternates?.length) return track.alternates[0];
@@ -168,12 +199,7 @@ async function jamendoTracks(query, genre, signal, limit) {
         ]),
       },
     );
-    if (
-      response.status === 503 ||
-      response.headers.get("content-type")?.includes("text/html")
-    )
-      jamendoDisabled = true;
-    else if (response.ok) {
+    if (response.ok && response.headers.get("content-type")?.includes("json")) {
       const songs = await response.json();
       if (Array.isArray(songs) && songs.length) return songs;
     }
@@ -184,7 +210,7 @@ async function jamendoTracks(query, genre, signal, limit) {
 }
 async function audiusTracks(query, genre, signal, limit, downloadsOnly) {
   const params = new URLSearchParams({
-    limit: downloadsOnly ? 100 : limit,
+    limit: downloadsOnly || (query && limit >= 10) ? 100 : limit,
     app_name: "Jhocobai",
   });
   if (query) params.set("query", query);
