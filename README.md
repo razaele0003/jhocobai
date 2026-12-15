@@ -37,6 +37,8 @@ Start an audio track to use the Android media notification and lock-screen contr
 
 Select **Downloadable** on Home or Search to limit discovery, recommendations and suggestions to tracks marked for download. The setting stays on this device. **All music** restores streaming results. Your existing library and queue are preserved. On the web the arrow opens the provider?s file, which some browsers play directly. Use the browser?s save option in that case.
 
+Tap the download arrow beside the queue in Now Playing to save the current track while playback continues. A cloud indicates a streaming-only track. If a Jamendo artist allows downloads, the arrow opens their track page for the download.
+
 On Android, use the download arrow on eligible tracks. The check mark means a local copy is ready. Open **Library &rarr; Downloads** to play saved tracks without a connection. Tap the check mark to remove a copy. Uninstalling removes downloads. Files stay inside the Android app and are limited to 250 MiB each.
 
 Audius downloads require an artist-enabled, ungated download. Openverse results are limited to CC0 Freesound audio. Internet Archive results are filtered for CC0 MP3s. When Android reports no connection, Home queues only your downloads. YouTube music videos use the visible online player and cannot be saved or played in the background.

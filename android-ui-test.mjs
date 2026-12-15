@@ -83,12 +83,16 @@ try {
   assert.equal(await p.locator(".song").count(), 1);
   await p.getByText("All music", { exact: true }).click();
   await p.locator(".song").nth(1).waitFor();
-  await p.locator('[title="Save offline"]').click();
-  await p.locator('[title="Remove download"]').waitFor();
+  await p.locator(".song").first().click();
+  await p.locator('.tools [title="Save offline"]').click();
+  await p.locator('.tools [title="Remove download"]').waitFor();
+  await p.locator('.row [title="Remove download"]').waitFor();
+  await p.locator('[title="Pause"]').waitFor();
   assert.equal(await p.locator('[title="Save offline"]').count(), 0);
-  await p.locator(".primary").click();
   await p.locator('[title="Next"]').click();
   await p.locator(".now").getByText("Two", { exact: true }).waitFor();
+  await p.locator('.tools [title="Streaming only"]').click();
+  await p.locator(".toast").click();
   await p.locator('[title="Pause"]').click();
   await p.reload();
   await p.context().setOffline(true);
@@ -101,7 +105,7 @@ try {
   await p.locator(".song").click();
   await p.locator(".now").getByText("One", { exact: true }).waitFor();
   p.once("dialog", (dialog) => dialog.accept());
-  await p.locator('[title="Remove download"]').click();
+  await p.locator('.tools [title="Remove download"]').click();
   await p.locator(".song").waitFor({ state: "detached" });
   console.log(
     "Simulated Android UI passed playback, downloads, gating, persistence and removal",

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import {
   House,
   Download,
+  Cloud,
   CircleCheck,
   LoaderCircle,
   Heart,
@@ -223,6 +224,76 @@ function App() {
     } finally {
       setPending((old) => old.filter((id) => id !== t.id));
     }
+  }
+  function downloadControl(t, player = false) {
+    const url = downloadUrl(t);
+    const savedHere = android && offline(t);
+    if (!url && !savedHere) {
+      if (
+        provider(t) === "Jamendo" &&
+        t.artistDownload === true &&
+        /^jamendo:\d+$/.test(t.id)
+      ) {
+        return (
+          <a
+            className="track-download"
+            href={"https://www.jamendo.com/track/" + t.id.slice(8)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Download on Jamendo"
+            aria-label={"Download on Jamendo ?" + t.title + "?"}
+          >
+            <Download />
+          </a>
+        );
+      }
+      return player ? (
+        <button
+          title="Streaming only"
+          aria-label="Streaming only"
+          onClick={() =>
+            fail(
+              "This track is streaming only. Select Downloadable on Home or Search to find music you can save.",
+            )
+          }
+        >
+          <Cloud />
+        </button>
+      ) : null;
+    }
+    if (!android)
+      return (
+        <a
+          className="track-download"
+          href={url}
+          download
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Download song"
+          aria-label={"Download " + t.title}
+        >
+          <Download />
+        </a>
+      );
+    const busy = pending.includes(t.id);
+    return (
+      <button
+        title={savedHere ? "Remove download" : "Save offline"}
+        aria-label={
+          (savedHere ? "Remove download of " : "Save offline ") + t.title
+        }
+        disabled={busy}
+        onClick={() => download(t)}
+      >
+        {busy ? (
+          <LoaderCircle className="spin" />
+        ) : savedHere ? (
+          <CircleCheck className="accent" />
+        ) : (
+          <Download />
+        )}
+      </button>
+    );
   }
   const pause = () => (android ? control("pause") : audio.current.pause());
   const list = lists.find((l) => l.id === page);
@@ -723,34 +794,7 @@ function App() {
                   </div>
                 </button>
 
-                {!android && downloadUrl(t) && (
-                  <a
-                    className="track-download"
-                    href={downloadUrl(t)}
-                    download
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Download song"
-                    aria-label={"Download " + t.title}
-                  >
-                    <Download />
-                  </a>
-                )}
-                {android && (downloadUrl(t) || offline(t)) && (
-                  <button
-                    title={offline(t) ? "Remove download" : "Save offline"}
-                    disabled={pending.includes(t.id)}
-                    onClick={() => download(t)}
-                  >
-                    {pending.includes(t.id) ? (
-                      <LoaderCircle className="spin" />
-                    ) : offline(t) ? (
-                      <CircleCheck className="accent" />
-                    ) : (
-                      <Download />
-                    )}
-                  </button>
-                )}
+                {downloadControl(t)}
                 {heart(t)}
                 <button
                   title={list ? "Remove from playlist" : "Add to playlist"}
@@ -874,6 +918,7 @@ function App() {
           </label>
         </div>
         <div className="tools">
+          {current && downloadControl(current, true)}
           <button title="Queue" onClick={() => navigate("Queue")}>
             <ListMusic />
           </button>

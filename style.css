@@ -446,6 +446,7 @@ input[type="range"] {
     gap: 0;
   }
   .tools {
+    gap: 0;
     width: auto;
   }
   .now {

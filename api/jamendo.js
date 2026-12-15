@@ -52,6 +52,8 @@
         image: t.image || t.album_image || null,
         stream: stream.href,
         source: "https://www.jamendo.com/track/" + t.id,
+        artistDownload:
+          t.audiodownload_allowed === true && Boolean(t.audiodownload),
         downloadable: false,
       });
     }

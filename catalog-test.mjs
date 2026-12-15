@@ -23,6 +23,7 @@ const track = {
   duration: 120,
   audio: "https://prod-1.storage.jamendo.com/?trackid=123&format=mp31",
   audiodownload_allowed: true,
+  audiodownload: "https://prod-1.storage.jamendo.com/download/track/123/mp32/",
 };
 global.fetch = async (url) => {
   assert.equal(new URL(url).searchParams.get("search"), "folk");
@@ -38,6 +39,7 @@ global.fetch = async (url) => {
 const songs = await handler(req, res);
 assert.equal(songs.length, 1);
 assert.equal(provider(songs[0]), "Jamendo");
+assert.equal(songs[0].artistDownload, true);
 assert.equal(downloadUrl({ ...songs[0], downloadable: true }), null);
 let calls = 0;
 global.fetch = async (url) => {
