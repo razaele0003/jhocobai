@@ -17,7 +17,11 @@ The Android app uses the same responsive interface shown here. These previews we
 
 ## How it works
 
-The home mix uses current Audius trends. Genre filters change the mix. Open Search for recommendations, then type to see matching songs and artists. Use the arrow keys and Enter or select a suggestion. Select a song to queue the displayed list, or use + to save it in a playlist. Likes, history and playlists live in local storage on each device. Clearing site data or uninstalling the APK removes them.
+Home starts with trending music. After you search, listen, like, add to playlists or download music, **Made for you** ranks songs on this device. It considers artists, genres, recency and matching searches, and gives different artists a turn in the first row. Genre filters still show the selected genre.
+
+The player keeps the most recent eight submitted search terms and up to 40 recent tracks locally. A separate cache stores up to ten result sets for seven days. Temporary Audius stream URLs stay in memory for up to three minutes. The website and Android app keep separate libraries. Search queries go to providers for results, but Jhocobai does not upload your recommendation profile. Clearing app or browser data removes the local history and library.
+
+ Open Search for recommendations, then type to see matching songs and artists. Use the arrow keys and Enter or select a suggestion. Select a song to queue the displayed list, or use + to save it in a playlist. Likes, history and playlists live in local storage on each device. Clearing site data or uninstalling the APK removes them.
 
 ## Deploy to Vercel
 
@@ -33,7 +37,7 @@ Start an audio track to use the Android media notification and lock-screen contr
 
 Use the download arrow on eligible tracks. The check mark means a local copy is ready. Open **Library &rarr; Downloads** to play saved tracks without a connection. Tap the check mark to remove a copy. Uninstalling removes downloads. Files stay inside the Android app and are limited to 250 MiB each.
 
-Audius downloads require an artist-enabled, ungated download. Openverse results are limited to CC0 Freesound audio. YouTube music videos use the visible online player and cannot be saved or played in the background.
+Audius downloads require an artist-enabled, ungated download. Openverse results are limited to CC0 Freesound audio. Internet Archive results are filtered for CC0 MP3s. When Android reports no connection, Home queues only your downloads. YouTube music videos use the visible online player and cannot be saved or played in the background.
 
 ## Android download
 
@@ -54,7 +58,7 @@ Spotify's public help describes three important listening flows. This project im
 | [Search](https://support.spotify.com/us/article/search/) | Search Audius by text and explore genres. Submitted music searches also show matching YouTube music videos in a labeled section. | Results are tracks and videos. No lyrics index, podcast catalog or artist profiles. |
 | [Your Library](https://support.spotify.com/us/article/your-library/) | Like tracks, create playlists, remove songs, revisit recent plays. | Device-local storage. No login or cloud sync. |
 | [Play Queue](https://support.spotify.com/us/article/play-queue/) | Persistent player, queue view, skip, seek, shuffle and repeat one. | Selecting a list replaces the queue. Manual reordering and remote control are future work. |
-| Discovery | Weekly trending tracks and filters provide a starting mix for new listeners. | No personalized recommendation model. |
+| Discovery | Weekly trending tracks and filters provide a starting mix for new listeners. | Preferences stay on this device. |
 
 Spotify's [Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk/) requires eligible Premium accounts. This app uses [Audius](https://docs.audius.org/) for streamable, ungated tracks and links back to each playing track. Availability, API limits and rights depend on the provider. The app uses the Audius catalog for artist-enabled downloads.
 
@@ -64,6 +68,12 @@ Before a wider launch, test Android audio interruptions, screen rotation and vid
 
 ## Backup music providers
 
-Jhocobai retries unavailable Audius catalogs and individual streams through a second Audius endpoint. If the catalog is unavailable or empty, it searches Openverse for CC0 audio hosted by Freesound. These are alternative recordings, not replacements for a specific unavailable song. Queries may be shared with these providers when fallback occurs. Use `node fallback-test.mjs` after a production build to test playback with one or both Audius endpoints blocked.
+The player uses fresh stream links returned by [Audius](https://docs.audius.org/) and retries its primary and mirror endpoints on failure. These two endpoints share one catalog. An outage may still affect both.
+
+If both catalog endpoints fail or return no playable items, [Openverse](https://docs.openverse.org/api/reference/authentication_and_throttling.html) searches CC0 Freesound audio. Full searches can then fall back to [Internet Archive](https://archive.org/developers/md-read.html) using selected collections and items marked CC0. A backup can return different recordings. It cannot guarantee a particular song. Music providers receive the query when used. No service is assumed to have unlimited quota.
+
+[SoundCloud](https://developers.soundcloud.com/docs/api/rate-limits) publishes separate default limits for search and playback. Its [terms](https://developers.soundcloud.com/docs/api/terms-of-use) rule out offline listening. [Jamendo](https://devportal.jamendo.com/api_terms_of_use) restricts free use to noncommercial projects and prohibits offline access. Neither is wired into this release.
+
+After building, run node personal-test.mjs for local rankings and persistence, node suggestion-test.mjs for cached suggestions, node fallback-test.mjs for provider outages, and node android-ui-test.mjs for the simulated Android bridge with the network blocked. A physical device is still needed to test native media playback and controls.
 
 The production website is https://jhocobai.vercel.app. Android builds use this origin for YouTube title search. The YouTube key is restricted to YouTube Data API v3 and configured for production only.
