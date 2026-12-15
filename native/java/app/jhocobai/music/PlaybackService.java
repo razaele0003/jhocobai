@@ -1,0 +1,125 @@
+package app.jhocobai.music;
+
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.net.Uri;
+import androidx.media3.common.*;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.session.MediaSession;
+import androidx.media3.session.MediaSessionService;
+import java.io.File;
+import java.util.ArrayList;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public class PlaybackService extends MediaSessionService {
+    static PlaybackService active;
+    ExoPlayer player;
+    MediaSession session;
+    JSONArray queue = new JSONArray();
+    String error = "";
+    int generation;
+    boolean retried;
+
+    @Override public void onCreate() {
+        super.onCreate();
+        active = this;
+        player = new ExoPlayer.Builder(this)
+            .setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build();
+        player.setRepeatMode(Player.REPEAT_MODE_ALL);
+        PendingIntent launch = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        session = new MediaSession.Builder(this, player).setSessionActivity(launch).build();
+        player.addListener(new Player.Listener() {
+            @Override public void onMediaItemTransition(MediaItem item, int reason) {
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) retried = false;
+                error = "";
+                refresh();
+            }
+            @Override public void onIsPlayingChanged(boolean playing) { refresh(); }
+            @Override public void onPlayWhenReadyChanged(boolean ready, int reason) { refresh(); }
+            @Override public void onPlayerError(PlaybackException failure) {
+                int i = player.getCurrentMediaItemIndex();
+                JSONObject song = queue.optJSONObject(i);
+                if (!retried && song != null && !song.has("stream") && !OfflineStore.file(PlaybackService.this,song.optString("id")).exists()) {
+                    retried = true;
+                    try {
+                        player.replaceMediaItem(i, item(song,true));
+                        player.prepare();
+                        player.play();
+                        return;
+                    } catch (Exception ignored) {}
+                }
+                player.pause();
+                error = "Cannot play this track. Check your connection or choose a download.";
+                refresh();
+            }
+        });
+        refresh();
+    }
+
+    MediaItem item(JSONObject song, boolean alternate) throws Exception {
+        String id = song.getString("id");
+        File local = OfflineStore.file(this,id);
+        Uri uri;
+        if (local.isFile()) uri = Uri.fromFile(local);
+        else if (id.startsWith("openverse:")) uri = Uri.parse(OfflineStore.freeUrl(song));
+        else {
+            String host = song.optBoolean("viaMirror") ^ alternate ? "discoveryprovider.audius.co" : "api.audius.co";
+            uri = Uri.parse("https://" + host + "/v1/tracks/" + id + "/stream?app_name=Jhocobai");
+        }
+        MediaMetadata.Builder meta = new MediaMetadata.Builder().setTitle(song.optString("title"))
+            .setArtist(song.optString("artist")).setIsPlayable(true);
+        String image = song.optString("image");
+        if (image.startsWith("https://")) meta.setArtworkUri(Uri.parse(image));
+        return new MediaItem.Builder().setMediaId(id).setUri(uri).setMediaMetadata(meta.build()).build();
+    }
+
+    void loadQueue(JSONArray songs, int index, boolean shuffle, boolean repeat) throws Exception {
+        ArrayList<MediaItem> items = new ArrayList<>();
+        for(int i=0;i<songs.length();i++) items.add(item(songs.getJSONObject(i),false));
+        if(index<0 || index>=items.size()) throw new IllegalArgumentException();
+        queue = songs;
+        generation++;
+        retried = false;
+        error = "";
+        player.setShuffleModeEnabled(shuffle);
+        player.setRepeatMode(repeat ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_ALL);
+        player.setMediaItems(items,index,0);
+        player.prepare();
+        player.play();
+        refresh();
+    }
+
+    void command(String action) {
+        switch(action) {
+            case "toggle": if(player.getPlayWhenReady()) player.pause(); else command("play"); break;
+            case "play":
+                error = "";
+                if(player.getPlaybackState()==Player.STATE_IDLE) player.prepare();
+                player.play(); break;
+            case "pause": player.pause(); break;
+            case "next": player.seekToNextMediaItem(); command("play"); break;
+            case "previous": player.seekToPreviousMediaItem(); command("play"); break;
+            case "stop": player.pause(); player.stop(); player.seekTo(0); break;
+        }
+        refresh();
+    }
+
+    void refresh() { PlayerWidget.refresh(this, player); }
+
+    @Override public MediaSession onGetSession(MediaSession.ControllerInfo controller) {
+        return session;
+    }
+    @Override public void onDestroy() {
+        active = null;
+        session.release();
+        player.release();
+        PlayerWidget.refresh(this,null);
+        super.onDestroy();
+    }
+}

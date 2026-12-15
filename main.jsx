@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import {
   House,
   Download,
+  CircleCheck,
+  LoaderCircle,
   Heart,
   Search,
   Library,
@@ -20,10 +22,12 @@ import {
   Shuffle,
   Headphones,
 } from "lucide-react";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import "./style.css";
 import Discover from "./Discover.jsx";
 import { catalog, primary, mirror } from "./catalog.js";
+const android = Capacitor.getPlatform() === "android";
+const music = registerPlugin("JhocoMusic");
 const time = (n) =>
   Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
 function saved(key, initial) {
@@ -83,10 +87,101 @@ function App() {
     current = queue[index],
     yt = page === "YouTube",
     home = page === "Home";
+  const [downloads, setDownloads] = saved("downloads", []);
+  const [pending, setPending] = useState([]);
+  const generation = useRef(-1);
+  const lastError = useRef("");
+  const lastPlayed = useRef("");
+  async function control(action, params = {}) {
+    try {
+      const state = await music.control({
+        action,
+        generation: generation.current,
+        ...params,
+      });
+      if (state.queue) {
+        setQueue(state.queue);
+        generation.current = state.generation;
+      }
+      select(state.index);
+      play(state.playing);
+      seek(state.pos);
+      loop(state.repeat);
+      mix(state.shuffle);
+      if (state.playing) watch("");
+      if (state.error && state.error !== lastError.current) fail(state.error);
+      lastError.current = state.error;
+    } catch {
+      if (action !== "state") fail("Android playback unavailable. Try again.");
+    }
+  }
+  useEffect(() => {
+    if (!android) return;
+    const ids = downloads.map((t) => t.id);
+    music
+      .offline({ action: "check", ids })
+      .then((result) =>
+        setDownloads((old) =>
+          old.filter((t) => !ids.includes(t.id) || result.ids.includes(t.id)),
+        ),
+      )
+      .catch(() => {});
+    const sync = () => {
+      if (!document.hidden) control("state");
+    };
+    sync();
+    const timer = setInterval(sync, 750);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
+  useEffect(() => {
+    if (android && playing && current && lastPlayed.current !== current.id) {
+      lastPlayed.current = current.id;
+      log((old) =>
+        [current, ...old.filter((t) => t.id !== current.id)].slice(0, 40),
+      );
+    }
+  }, [playing, current]);
+  const offline = (t) => downloads.some((d) => d.id === t.id);
+  async function download(t) {
+    const remove = offline(t);
+    if (remove && !confirm("Remove this offline copy?")) return;
+    setPending((old) => [...old, t.id]);
+    fail("");
+    try {
+      await music.offline({
+        action: remove ? "remove" : "save",
+        song: t,
+        id: t.id,
+      });
+      setDownloads((old) =>
+        remove
+          ? old.filter((d) => d.id !== t.id)
+          : [t, ...old.filter((d) => d.id !== t.id)],
+      );
+    } catch {
+      fail(
+        remove
+          ? "Could not remove this download."
+          : "Download failed. Check storage, connection and artist permissions.",
+      );
+    } finally {
+      setPending((old) => old.filter((id) => id !== t.id));
+    }
+  }
+  const pause = () => (android ? control("pause") : audio.current.pause());
   const list = lists.find((l) => l.id === page);
   const rows =
     list?.songs ??
-    { "Liked Songs": likes, Recent: recent, Queue: queue }[page] ??
+    {
+      "Liked Songs": likes,
+      Recent: recent,
+      Queue: queue,
+      Downloads: downloads,
+    }[page] ??
     tracks;
   const liked = (t) => likes.some((x) => x.id === t.id);
   const toggle = (t) =>
@@ -147,7 +242,7 @@ function App() {
   function start(i, songs = rows) {
     if (!songs[i]) return;
     if (yt && songs === rows) {
-      audio.current.pause();
+      pause();
       watch(songs[i].id);
       return;
     }
@@ -156,6 +251,7 @@ function App() {
     select(i);
     seek(0);
     fail("");
+    if (android) return control("load", { songs, index: i, repeat, shuffle });
     const a = audio.current;
     const track = songs[i];
     const path = track.id + "/stream?app_name=Jhocobai";
@@ -173,12 +269,14 @@ function App() {
   function resume() {
     watch("");
     fail("");
+    if (android) return control("play");
     audio.current.play().catch((e) => {
       if (e.name !== "AbortError" && !audio.current.error)
         fail("Stream unavailable. Try another track.");
     });
   }
   function next(step) {
+    if (android) return control(step === 1 ? "next" : "previous");
     if (queue.length)
       start(
         shuffle && step === 1 && queue.length > 1
@@ -230,6 +328,7 @@ function App() {
         <section>
           {nav("Liked Songs", Heart)}
           {nav("Recent", Clock3)}
+          {android && nav("Downloads", Download)}
           <hr />
           <button onClick={() => create()}>
             <Plus />
@@ -260,7 +359,7 @@ function App() {
               setQuery(q);
               const id = yt && videoId(q);
               if (id) {
-                audio.current.pause();
+                pause();
                 watch(id);
                 return;
               }
@@ -353,6 +452,7 @@ function App() {
           <div className="library">
             {nav("Liked Songs", Heart)}
             {nav("Recent", Clock3)}
+            {android && nav("Downloads", Download)}
             <button onClick={() => create()}>
               <Plus />
               New playlist
@@ -404,6 +504,12 @@ function App() {
                 )}
               </p>
             )}
+            {page === "Downloads" && (
+              <p>
+                Saved on this device. Tap the download arrow beside eligible
+                songs to listen offline.
+              </p>
+            )}
             {rows.map((t, i) => (
               <div className="row" key={t.id}>
                 <button className="song" onClick={() => start(i)}>
@@ -420,6 +526,21 @@ function App() {
                   <span>YouTube</span>
                 ) : (
                   <>
+                    {android && (t.downloadable || offline(t)) && (
+                      <button
+                        title={offline(t) ? "Remove download" : "Save offline"}
+                        disabled={pending.includes(t.id)}
+                        onClick={() => download(t)}
+                      >
+                        {pending.includes(t.id) ? (
+                          <LoaderCircle className="spin" />
+                        ) : offline(t) ? (
+                          <CircleCheck className="accent" />
+                        ) : (
+                          <Download />
+                        )}
+                      </button>
+                    )}
                     {heart(t)}
                     <button
                       title={list ? "Remove from playlist" : "Add to playlist"}
@@ -492,7 +613,11 @@ function App() {
             <button
               title="Shuffle"
               className={shuffle ? "accent" : ""}
-              onClick={() => mix(!shuffle)}
+              onClick={() =>
+                android
+                  ? control("shuffle", { value: !shuffle })
+                  : mix(!shuffle)
+              }
             >
               <Shuffle />
             </button>
@@ -503,7 +628,7 @@ function App() {
               className="round"
               title={playing ? "Pause" : "Play"}
               disabled={!current}
-              onClick={() => (playing ? audio.current.pause() : resume())}
+              onClick={() => (playing ? pause() : resume())}
             >
               {playing ? (
                 <Pause fill="currentColor" />
@@ -517,7 +642,9 @@ function App() {
             <button
               title="Repeat track"
               className={repeat ? "accent" : ""}
-              onClick={() => loop(!repeat)}
+              onClick={() =>
+                android ? control("repeat", { value: !repeat }) : loop(!repeat)
+              }
             >
               <Repeat />
             </button>
@@ -530,7 +657,8 @@ function App() {
               value={pos}
               max={current?.duration || 0}
               onChange={(e) => {
-                if (current) audio.current.currentTime = +e.target.value;
+                if (android) control("seek", { value: +e.target.value });
+                else if (current) audio.current.currentTime = +e.target.value;
               }}
             />
             {time(current?.duration || 0)}
@@ -548,7 +676,11 @@ function App() {
             min="0"
             max="1"
             step=".01"
-            onChange={(e) => (audio.current.volume = +e.target.value)}
+            onChange={(e) =>
+              android
+                ? control("volume", { value: +e.target.value })
+                : (audio.current.volume = +e.target.value)
+            }
           />
         </div>
       </footer>

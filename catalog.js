@@ -29,6 +29,8 @@ export async function catalog(query, genre, signal) {
           artist: t.user.name,
           image: t.artwork?.["480x480"],
           duration: t.duration,
+          downloadable:
+            t.is_downloadable === true && t.is_download_gated === false,
           path: t.permalink,
           viaMirror: base === mirror,
         }));
@@ -63,6 +65,7 @@ export async function catalog(query, genre, signal) {
         artist: t.creator || "Unknown artist",
         duration: Math.round(t.duration / 1000),
         stream: t.url,
+        downloadable: true,
         source: t.foreign_landing_url,
         image: "/dusk.webp",
       }));

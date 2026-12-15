@@ -1,11 +1,20 @@
 ﻿import sharp from "sharp";
-import { readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
+cpSync("native", "android/app/src/main", { recursive: true });
 const gradle = "android/app/build.gradle";
+const manifest = "android/app/src/main/AndroidManifest.xml";
+const existing = readFileSync(manifest, "utf8");
 const version = JSON.parse(readFileSync("package.json", "utf8")).version;
 const buildNumber = Number(process.env.GITHUB_RUN_NUMBER || 1);
 writeFileSync(
   gradle,
   readFileSync(gradle, "utf8")
+    .replace(
+      /dependencies \{(?!\s*implementation "androidx.media3)/,
+      `dependencies {
+    implementation "androidx.media3:media3-exoplayer:1.5.1"
+    implementation "androidx.media3:media3-session:1.5.1"`,
+    )
     .replace(/versionCode \d+/, "versionCode " + buildNumber)
     .replace(/versionName "[^"]+"/, 'versionName "' + version + '"'),
 );
@@ -36,11 +45,29 @@ for (const [density, size] of Object.entries({
       .toFile(res + "mipmap-" + density + "/" + name + ".png");
   }
 }
-const manifest = "android/app/src/main/AndroidManifest.xml";
-writeFileSync(
-  manifest,
-  readFileSync(manifest, "utf8").replace(
-    "<application",
-    '<application android:usesCleartextTraffic="false"',
-  ),
-);
+if (!existing.includes(".PlaybackService"))
+  writeFileSync(
+    manifest,
+    existing
+      .replace(
+        "</application>",
+        `
+        <service android:name=".PlaybackService" android:foregroundServiceType="mediaPlayback" android:exported="false">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService"/>
+            </intent-filter>
+        </service>
+        <receiver android:name=".PlayerWidget" android:label="Jhocobai Player" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/player_info"/>
+        </receiver>
+    </application>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>`,
+      )
+      .replace(
+        /<application(?! android:usesCleartextTraffic)/,
+        '<application android:usesCleartextTraffic="false"',
+      ),
+  );
