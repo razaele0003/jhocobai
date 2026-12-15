@@ -2,6 +2,9 @@ package app.jhocobai.music;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.annotation.ActivityCallback;
 import android.os.Handler;
 import android.os.Looper;
 import androidx.media3.common.Player;
@@ -50,6 +53,10 @@ public class MusicPlugin extends Plugin {
                         case "volume": p.setVolume(call.getDouble("value",1.0).floatValue()); break;
                         case "shuffle": p.setShuffleModeEnabled(call.getBoolean("value",false)); break;
                         case "repeat": p.setRepeatMode(call.getBoolean("value",false)?Player.REPEAT_MODE_ONE:Player.REPEAT_MODE_ALL); break;
+                        case "recover":
+                            if(service.failedSong!=null && service.failureToken==call.getInt("token",-1))
+                                service.recover(call.getObject("backup"));
+                            break;
                         case "state": break;
                         default: service.command(action);
                     }
@@ -62,6 +69,10 @@ public class MusicPlugin extends Plugin {
                     out.put("repeat",p.getRepeatMode()==Player.REPEAT_MODE_ONE);
                     out.put("shuffle",p.getShuffleModeEnabled());
                     out.put("error",service.error);
+                    if(service.failedSong!=null) {
+                        out.put("failedSong",service.failedSong);
+                        out.put("token",service.failureToken);
+                    }
                     call.resolve(out);
                 } catch(Exception e) {call.reject("Cannot connect to Android playback",e);}
             },main::post);
@@ -78,6 +89,39 @@ public class MusicPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void importAudio(PluginCall call) {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("audio/*");
+        startActivityForResult(call,picker,"pickedAudio");
+    }
+
+    @ActivityCallback
+    private void pickedAudio(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data=result.getData();
+        if (result.getResultCode()!=android.app.Activity.RESULT_OK || data==null) {
+            call.resolve(new JSObject());
+            return;
+        }
+        Context ctx=getContext().getApplicationContext();
+        files.execute(()->{
+            try {
+                org.json.JSONObject song=LocalAudio.copy(ctx,data.getData());
+                JSObject out=new JSObject();
+                out.put("song",song);
+                call.resolve(out);
+            } catch(Exception e) {call.reject("Cannot import audio",e);}
+        });
+    }
+
+    private void updateQueue(String id) {
+        main.post(()->{
+            PlaybackService service=PlaybackService.active;
+            if (service!=null) service.fileChanged(id);
+        });
+    }
+
     @PluginMethod public void offline(PluginCall call) {
         Context ctx=getContext().getApplicationContext();
         files.execute(()->{
@@ -86,20 +130,38 @@ public class MusicPlugin extends Plugin {
                 if ("save".equals(action)) {
                     JSObject song=call.getObject("song");
                     OfflineStore.download(ctx,song);
+                    OfflineStore.remember(ctx,song);
+                    updateQueue(song.getString("id"));
                     Artwork.request(ctx,song,true,file->{});
                 }
                 if ("remove".equals(action)) {
                     File file=OfflineStore.file(ctx,call.getString("id"));
                     if(file.exists()&&!file.delete()) throw new java.io.IOException();
                     Artwork.remove(ctx,call.getString("id"));
+                    OfflineStore.index(ctx).edit().remove(call.getString("id")).commit();
+                    updateQueue(call.getString("id"));
                 }
+                JSArray restored=new JSArray();
                 if ("check".equals(action)) {
+                    for(java.util.Map.Entry<String,?> entry : OfflineStore.index(ctx).getAll().entrySet()) {
+                        String id=entry.getKey();
+                        if(!OfflineStore.file(ctx,id).isFile()) {
+                            OfflineStore.index(ctx).edit().remove(id).apply();
+                            continue;
+                        }
+                        try {
+                            org.json.JSONObject track=new org.json.JSONObject((String)entry.getValue());
+                            if(id.equals(track.optString("id"))) restored.put(track);
+                        } catch(Exception ignored) {}
+                    }
                     JSONArray tracks=call.getArray("songs",new JSArray());
                     for(int i=0;i<tracks.length();i++){
                         org.json.JSONObject track=tracks.getJSONObject(i);
                         String id=track.getString("id");
-                        if(OfflineStore.file(ctx,id).isFile())
+                        if(OfflineStore.file(ctx,id).isFile()) {
+                            if(!OfflineStore.index(ctx).contains(id)) OfflineStore.remember(ctx,track);
                             Artwork.request(ctx,track,false,file->{});
+                        }
                     }
                 }
                 JSArray ids=new JSArray();
@@ -110,6 +172,7 @@ public class MusicPlugin extends Plugin {
                 }
                 JSObject response=new JSObject();
                 response.put("ids",ids);
+                response.put("songs",restored);
                 call.resolve(response);
             } catch(Exception e){call.reject("Could not update downloads",e);}
         });

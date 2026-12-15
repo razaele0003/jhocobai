@@ -26,14 +26,23 @@ try {
       PluginHeaders: [
         {
           name: "JhocoMusic",
-          methods: ["control", "offline"].map((name) => ({
+          methods: ["control", "offline", "importAudio"].map((name) => ({
             name,
             rtype: "promise",
           })),
         },
       ],
       nativePromise: async (plugin, method, params) => {
-        const a = params.action;
+        const a = params?.action;
+        if (method === "importAudio")
+          return {
+            song: {
+              id: "local:abc",
+              title: "My file",
+              artist: "My artist",
+              duration: 123,
+            },
+          };
         if (method === "offline") {
           if (a === "save") localStorage.setItem("testFile", params.id);
           if (a === "remove") localStorage.removeItem("testFile");
@@ -75,8 +84,13 @@ try {
   );
   await p.goto("http://127.0.0.1:4186");
   assert.equal(await p.locator("nav").getByText("YouTube").count(), 0);
-  await p.locator(".song").nth(1).waitFor();
-  await p.getByText("Downloadable", { exact: true }).click();
+  await p.locator('[title="Save offline"]').waitFor();
+  assert.equal(
+    await p
+      .getByText("Downloadable", { exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
   await p.locator(".song").nth(1).waitFor({ state: "detached" });
   await p.reload();
   await p.locator('[title="Save offline"]').waitFor();
@@ -107,6 +121,13 @@ try {
   p.once("dialog", (dialog) => dialog.accept());
   await p.locator('.tools [title="Remove download"]').click();
   await p.locator(".song").waitFor({ state: "detached" });
+  await p.getByText("Import from phone").click();
+  await p.locator(".song").getByText("My file").click();
+  await p.locator(".now").getByText("My file").waitFor();
+  assert.equal(await p.locator('input[type="url"]').count(), 0);
+  await p.getByRole("combobox").fill("My artist");
+  await p.getByRole("combobox").press("Enter");
+  await p.locator(".song").getByText("My file").waitFor();
   console.log(
     "Simulated Android UI passed playback, downloads, gating, persistence and removal",
   );

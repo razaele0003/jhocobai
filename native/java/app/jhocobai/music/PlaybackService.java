@@ -28,6 +28,9 @@ public class PlaybackService extends MediaSessionService {
     String error = "";
     int generation;
     boolean retried;
+    boolean switched;
+    int failureToken;
+    JSONObject failedSong;
     int directIndex = -1;
     android.graphics.Bitmap widgetCover;
     int artworkRequest;
@@ -66,7 +69,11 @@ public class PlaybackService extends MediaSessionService {
             }).build();
         player.addListener(new Player.Listener() {
             @Override public void onMediaItemTransition(MediaItem item, int reason) {
-                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) retried = false;
+                failedSong=null;
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+                    retried=false;
+                    switched=false;
+                }
                 error = "";
                 updateCover(item);
                 refresh();
@@ -87,12 +94,39 @@ public class PlaybackService extends MediaSessionService {
                         return;
                     } catch (Exception ignored) {}
                 }
+                if(!switched && song!=null && !OfflineStore.file(PlaybackService.this,song.optString("id")).isFile()) {
+                    JSONArray backups=song.optJSONArray("alternates");
+                    if(backups!=null && recover(backups.optJSONObject(0)))return;
+                    failedSong=song;
+                    failureToken++;
+                }
                 player.pause();
                 error = "Cannot play this track. Check your connection or choose a download.";
                 refresh();
             }
         });
         refresh();
+    }
+
+    boolean recover(JSONObject backup) {
+        if(backup==null || switched)return false;
+        int i=player.getCurrentMediaItemIndex();
+        try {
+            MediaItem replacement=item(backup,false);
+            long position=player.getCurrentPosition();
+            queue.put(i,backup);
+            generation++;
+            directIndex=-1;
+            retried=false;
+            switched=true;
+            failedSong=null;
+            error="";
+            player.replaceMediaItem(i,replacement);
+            player.seekTo(i,position);
+            player.prepare();
+            player.play();
+            return true;
+        } catch(Exception ignored) {return false;}
     }
 
     private void updateCover(MediaItem item) {
@@ -132,6 +166,7 @@ public class PlaybackService extends MediaSessionService {
                 throw new IllegalArgumentException("Invalid Jamendo stream");
         }
         else if (local.isFile()) uri = Uri.fromFile(local);
+        else if (id.startsWith("local:")) throw new java.io.FileNotFoundException();
         else if (id.startsWith("openverse:") || id.startsWith("archive:")) uri = Uri.parse(OfflineStore.freeUrl(song));
         else {
             String host = song.optBoolean("viaMirror") ^ alternate ? "discoveryprovider.audius.co" : "api.audius.co";
@@ -154,6 +189,8 @@ public class PlaybackService extends MediaSessionService {
             items.set(index,items.get(index).buildUpon().setUri(direct).build());
             directIndex = index;
         }
+        switched=false;
+        failedSong=null;
         queue = songs;
         generation++;
         retried = false;
@@ -166,7 +203,36 @@ public class PlaybackService extends MediaSessionService {
         refresh();
     }
 
+    void fileChanged(String id) {
+        // Media3 keeps the original URL in queued items until explicitly replaced.
+        for (int i=queue.length()-1;i>=0;i--) {
+            JSONObject song=queue.optJSONObject(i);
+            if (song==null || !id.equals(song.optString("id"))) continue;
+            try {
+                if (id.startsWith("local:") && !OfflineStore.file(this,id).exists()) {
+                    queue.remove(i);
+                    generation++;
+                    if (directIndex>i) directIndex--;
+                    player.removeMediaItem(i);
+                    continue;
+                }
+                boolean current=i==player.getCurrentMediaItemIndex();
+                long position=player.getCurrentPosition();
+                MediaItem replacement=item(song,false).buildUpon()
+                    .setMediaMetadata(player.getMediaItemAt(i).mediaMetadata).build();
+                if (directIndex==i) directIndex=-1;
+                player.replaceMediaItem(i,replacement);
+                if (current) {
+                    player.seekTo(i,position);
+                    if (player.getPlayWhenReady() && player.getPlaybackState()==Player.STATE_IDLE) player.prepare();
+                }
+            } catch(Exception ignored) {}
+        }
+        refresh();
+    }
+
     void command(String action) {
+        failedSong=null;
         switch(action) {
             case "toggle": if(player.getPlayWhenReady()) player.pause(); else command("play"); break;
             case "play":

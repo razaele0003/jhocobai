@@ -30,6 +30,7 @@ import {
   catalog,
   downloadUrl,
   directLink,
+  findBackup,
   streamRoutes,
   provider,
 } from "./catalog.js";
@@ -67,7 +68,10 @@ function videoId(q) {
   }
 }
 function App() {
-  const [downloadsOnly, setDownloadsOnly] = saved("downloads-only", false);
+  const [downloadsOnly, setDownloadsOnly] = saved(
+    android ? "android-offline-catalog" : "downloads-only",
+    android,
+  );
   const [shelf, setShelf] = useState(readShelf);
   const cachedHome = shelf.find((entry) => !entry.key)?.songs;
   const [page, go] = useState("Home"),
@@ -109,7 +113,11 @@ function App() {
       window.removeEventListener("online", changed);
     };
   }, []);
-  const offlineHome = android && !connected && home;
+  const offlineMode = android && !connected;
+  const offlineHome = offlineMode && home;
+  const [importing, setImporting] = useState(false);
+  const [notice, setNotice] = useState("");
+  const offline = (t) => downloads.some((d) => d.id === t.id);
   const personalized = home && genre === "All";
   const picks = useMemo(
     () =>
@@ -122,7 +130,7 @@ function App() {
             lists,
             downloads,
             trending: tracks,
-          }).filter((t) => !downloadsOnly || downloadUrl(t))
+          }).filter((t) => !downloadsOnly || downloadUrl(t) || offline(t))
         : [],
     [
       downloadsOnly,
@@ -144,6 +152,30 @@ function App() {
   const [pending, setPending] = useState([]);
   const generation = useRef(-1);
   const lastError = useRef("");
+  const [failedTrack, setFailedTrack] = useState(null);
+  const webRequest = useRef(null);
+  useEffect(() => {
+    if (!failedTrack) return;
+    const controller = new AbortController();
+    const { song, token } = failedTrack;
+    async function recover() {
+      try {
+        const backup = await findBackup(song, controller.signal);
+        if (controller.signal.aborted) return;
+        if (backup) {
+          await control("recover", {
+            token,
+            backup: { ...backup, alternates: [] },
+          });
+          return;
+        }
+      } catch {}
+      if (!controller.signal.aborted)
+        fail("No matching backup found. Try another track.");
+    }
+    recover();
+    return () => controller.abort();
+  }, [failedTrack]);
   const lastPlayed = useRef("");
   async function control(action, params = {}) {
     try {
@@ -162,7 +194,16 @@ function App() {
       loop(state.repeat);
       mix(state.shuffle);
       if (state.playing) watch("");
-      if (state.error && state.error !== lastError.current) fail(state.error);
+      if (state.failedSong && navigator.onLine) {
+        setFailedTrack((old) =>
+          old?.token === state.token
+            ? old
+            : { song: state.failedSong, token: state.token },
+        );
+      } else {
+        setFailedTrack(null);
+        if (state.error && state.error !== lastError.current) fail(state.error);
+      }
       lastError.current = state.error;
     } catch {
       if (action !== "state") fail("Android playback unavailable. Try again.");
@@ -174,9 +215,16 @@ function App() {
     music
       .offline({ action: "check", ids, songs: downloads })
       .then((result) =>
-        setDownloads((old) =>
-          old.filter((t) => !ids.includes(t.id) || result.ids.includes(t.id)),
-        ),
+        setDownloads((old) => [
+          ...new Map(
+            [
+              ...(result.songs || []),
+              ...old.filter(
+                (t) => !ids.includes(t.id) || result.ids.includes(t.id),
+              ),
+            ].map((t) => [t.id, t]),
+          ).values(),
+        ]),
       )
       .catch(() => {});
     const sync = () => {
@@ -198,9 +246,27 @@ function App() {
       );
     }
   }, [playing, current]);
-  const offline = (t) => downloads.some((d) => d.id === t.id);
+  async function addAudio() {
+    if (importing) return;
+    setNotice("");
+    setImporting(true);
+    try {
+      const result = await music.importAudio();
+      if (!result.song) return;
+      const song = result.song;
+      setDownloads((old) => [song, ...old.filter((t) => t.id !== song.id)]);
+      setNotice(song.title + " is ready offline.");
+    } catch {
+      setNotice(
+        "Choose a playable audio file up to 250 MB and check your storage.",
+      );
+    } finally {
+      setImporting(false);
+    }
+  }
   async function download(t) {
     const remove = offline(t);
+    setNotice("");
     if (remove && !confirm("Remove this offline copy?")) return;
     setPending((old) => [...old, t.id]);
     fail("");
@@ -210,6 +276,12 @@ function App() {
         song: t,
         id: t.id,
       });
+      if (remove && t.id.startsWith("local:")) {
+        const without = (items) => items.filter((item) => item.id !== t.id);
+        like(without);
+        log(without);
+        save((old) => old.map((l) => ({ ...l, songs: without(l.songs) })));
+      }
       setDownloads((old) =>
         remove
           ? old.filter((d) => d.id !== t.id)
@@ -226,10 +298,15 @@ function App() {
     }
   }
   function downloadControl(t, player = false) {
+    if (android && !offline(t) && !downloadUrl(t)) {
+      const alternate = t.alternates?.find(downloadUrl);
+      if (alternate) t = alternate;
+    }
     const url = downloadUrl(t);
     const savedHere = android && offline(t);
     if (!url && !savedHere) {
       if (
+        !android &&
         provider(t) === "Jamendo" &&
         t.artistDownload === true &&
         /^jamendo:\d+$/.test(t.id)
@@ -301,7 +378,7 @@ function App() {
   }
   const pause = () => (android ? control("pause") : audio.current.pause());
   const list = lists.find((l) => l.id === page);
-  const rows = offlineHome
+  const allRows = offlineHome
     ? downloads
     : (list?.songs ??
       {
@@ -311,6 +388,17 @@ function App() {
         Downloads: downloads,
       }[page] ??
       tracks);
+  const rows = offlineMode
+    ? page === "Search"
+      ? downloads.filter((t) =>
+          (t.artist + " " + t.title)
+            .toLowerCase()
+            .includes(term.trim().toLowerCase()),
+        )
+      : allRows
+          .map((t) => (offline(t) ? t : t.alternates?.find(offline)))
+          .filter(Boolean)
+    : allRows;
   const liked = (t) => likes.some((x) => x.id === t.id);
   const toggle = (t) =>
     like(liked(t) ? likes.filter((x) => x.id !== t.id) : [t, ...likes]);
@@ -325,7 +413,7 @@ function App() {
   }
   useEffect(() => {
     if (!home && page !== "Search") return;
-    if (offlineHome) {
+    if (offlineMode) {
       message(
         "You're offline. Download eligible songs while connected to listen here.",
       );
@@ -345,6 +433,11 @@ function App() {
         controller.signal,
         30,
         downloadsOnly,
+        (partial) => {
+          setTracks(partial);
+          if (genre === "All" && term && partial.length)
+            setShelf(updateShelf(shelf, term, partial));
+        },
       );
       if (controller.signal.aborted) return;
       setTracks(songs);
@@ -373,7 +466,7 @@ function App() {
         save((old) => old.map((l) => ({ ...l, songs: refresh(l.songs) })));
         setQueue(refresh);
       }
-      if (!downloadsOnly && genre === "All" && songs.length)
+      if (genre === "All" && songs.length)
         setShelf(updateShelf(shelf, term, songs));
       message(songs.length ? "" : "No matches. Try another title.");
     }
@@ -382,7 +475,7 @@ function App() {
         message("Could not load music. Check your connection and retry.");
     });
     return () => controller.abort();
-  }, [term, genre, page, retry, offlineHome, downloadsOnly]);
+  }, [term, genre, page, retry, offlineMode, downloadsOnly]);
   useEffect(() => {
     const hide = () => {
       if (document.hidden) watch("");
@@ -392,7 +485,7 @@ function App() {
   }, []);
   useEffect(() => {
     setVideos([]);
-    if (downloadsOnly || page !== "Search" || !term) return;
+    if (offlineMode || downloadsOnly || page !== "Search" || !term) return;
     const origin = import.meta.env.VITE_API_ORIGIN || "";
     if (android && !origin) return;
     const controller = new AbortController();
@@ -405,7 +498,7 @@ function App() {
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [term, page, retry, downloadsOnly]);
+  }, [term, page, retry, downloadsOnly, offlineMode]);
   function openVideo(id) {
     pause();
     go("Search");
@@ -441,6 +534,17 @@ function App() {
   }
   function start(i, songs = rows) {
     if (!songs[i]) return;
+    if (android) {
+      songs = songs.map((t) =>
+        offline(t) ? t : t.alternates?.find(offline) || t,
+      );
+    }
+    if (offlineMode) {
+      const selected = songs[i];
+      songs = songs.filter(offline);
+      i = songs.indexOf(selected);
+      if (i < 0) return;
+    }
     watch("");
     setQueue(songs);
     select(i);
@@ -452,15 +556,33 @@ function App() {
         index: i,
         repeat,
         shuffle,
-        direct: directLink(songs[i].id),
+        direct: offline(songs[i]) ? "" : directLink(songs[i].id) || "",
       });
     const a = audio.current;
+    webRequest.current?.abort();
+    const controller = new AbortController();
+    webRequest.current = controller;
     const track = songs[i];
-    const routes = streamRoutes(track);
+    let triedBackup = false;
+    let routes = streamRoutes(track);
     const first = routes.shift();
-    a.onerror = () => {
+    a.onerror = async () => {
+      const position = a.currentTime;
+      if (!routes.length && !triedBackup && navigator.onLine) {
+        triedBackup = true;
+        try {
+          const backup = await findBackup(track, controller.signal);
+          if (controller.signal.aborted) return;
+          if (backup) {
+            routes = streamRoutes(backup);
+            setQueue((old) => old.map((t, j) => (j === i ? backup : t)));
+          }
+        } catch {}
+      }
+      if (controller.signal.aborted) return;
       if (routes.length) {
         a.src = routes.shift();
+        if (position > 0) a.currentTime = position;
         resume();
       } else fail("Stream unavailable. Try another track.");
     };
@@ -547,7 +669,8 @@ function App() {
       <main>
         <header>
           <Discover
-            key={String(downloadsOnly)}
+            key={String(downloadsOnly) + String(offlineMode)}
+            offlineMode={offlineMode}
             downloadsOnly={downloadsOnly}
             {...{ history, recent, likes, lists, downloads, localCatalog }}
             searchRef={input}
@@ -555,7 +678,7 @@ function App() {
             onAdd={add}
             onPlay={start}
             onSearch={(q) => {
-              const id = !downloadsOnly && videoId(q);
+              const id = !offlineMode && !downloadsOnly && videoId(q);
               if (id) {
                 submit("");
                 openVideo(id);
@@ -586,7 +709,13 @@ function App() {
           )}
           <img src="/jhoco.svg" alt="Jhoco in rainbow sunglasses" />
         </header>
-        {(home || page === "Search") && !offlineHome && (
+        {android && (home || page === "Search") && (
+          <button className="saved-link" onClick={() => navigate("Downloads")}>
+            <Download />
+            Downloads ({downloads.length})
+          </button>
+        )}
+        {(home || page === "Search") && !offlineMode && (
           <div className="chips catalog-mode">
             {[false, true].map((value) => (
               <button
@@ -692,9 +821,8 @@ function App() {
             ? offlineHome
               ? "Saved songs"
               : "Top tracks"
-            : page === "Search" && tracks[0]?.stream
-              ? provider(tracks[0]) +
-                (provider(tracks[0]) === "Jamendo" ? "" : " · CC0")
+            : offlineMode && page === "Search"
+              ? "Search downloads"
               : list?.name ||
                 (page === "Search" && !term ? "Recommended for you" : page)}
         </h2>
@@ -762,20 +890,32 @@ function App() {
                 Delete playlist
               </button>
             )}
-            {!rows.length && (
+            {android && page === "Downloads" && (
+              <section className="offline-panel">
+                <strong>{downloads.length} saved on this phone</strong>
+                <p>
+                  Tap the download arrow on a song to save it here. A check mark
+                  means it is ready to play offline.
+                </p>
+                <button onClick={addAudio} disabled={importing}>
+                  <Plus />
+                  Import from phone
+                </button>
+                <div role="status">
+                  {importing ? "Saving audio..." : notice}
+                </div>
+              </section>
+            )}
+            {page !== "Downloads" && !rows.length && (
               <p>
-                {home || page === "Search"
-                  ? status
-                  : "Nothing here yet. Explore music on Home."}
+                {offlineMode
+                  ? "No saved songs here. Open Downloads to import music."
+                  : home || page === "Search"
+                    ? status
+                    : "Nothing here yet. Explore music on Home."}
                 {status.startsWith("Could") && home && (
                   <button onClick={() => reload(retry + 1)}>Retry</button>
                 )}
-              </p>
-            )}
-            {page === "Downloads" && (
-              <p>
-                Saved on this device. Tap the download arrow beside eligible
-                songs to listen offline.
               </p>
             )}
             {rows.map((t, i) => (
@@ -847,7 +987,9 @@ function App() {
           <div>
             <strong>{current?.title || "Jhocobai"}</strong>
             <span>
-              {current ? (
+              {current && android && offline(current) ? (
+                current.artist + " ? Offline"
+              ) : current ? (
                 <a
                   href={current.source || "https://audius.co" + current.path}
                   target="_blank"

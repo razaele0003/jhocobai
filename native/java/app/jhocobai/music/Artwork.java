@@ -67,6 +67,18 @@ final class Artwork {
         File legacy=saved(ctx,id);
         File pinned=new File(legacy.getPath()+"."+suffix+".jpg");
         if(pinned.isFile()) return pinned;
+        if(id.startsWith("local:")) {
+            android.media.MediaMetadataRetriever media=new android.media.MediaMetadataRetriever();
+            try {
+                media.setDataSource(OfflineStore.file(ctx,id).getAbsolutePath());
+                byte[] data=media.getEmbeddedPicture();
+                if(data==null || data.length>MAX_BYTES) return null;
+                byte[] jpeg=thumbnail(data);
+                if(jpeg==null) return null;
+                write(pinned,jpeg);
+                return pinned;
+            } finally { media.release(); }
+        }
         try {
             return resolveVersion(ctx,track,id,url,suffix,pinned);
         } catch (Exception failure) {
@@ -119,21 +131,27 @@ final class Artwork {
             if(!url.startsWith("https://")) continue;
             try {
                 byte[] data=readUrl(url);
-                BitmapFactory.Options opt=new BitmapFactory.Options();
-                opt.inJustDecodeBounds=true;
-                BitmapFactory.decodeByteArray(data,0,data.length,opt);
-                if(opt.outWidth<32||opt.outHeight<32||opt.outWidth>4096||opt.outHeight>4096)continue;
-                opt.inJustDecodeBounds=false;
-                while(Math.max(opt.outWidth,opt.outHeight)/Math.max(1,opt.inSampleSize)>640)
-                    opt.inSampleSize=Math.max(1,opt.inSampleSize)*2;
-                Bitmap bitmap=BitmapFactory.decodeByteArray(data,0,data.length,opt);
-                if(bitmap==null)continue;
-                ByteArrayOutputStream out=new ByteArrayOutputStream();
-                boolean ok=bitmap.compress(Bitmap.CompressFormat.JPEG,90,out);
-                bitmap.recycle();
-                if(ok && out.size()>0)return out.toByteArray();
+                byte[] jpeg=thumbnail(data);
+                if(jpeg!=null) return jpeg;
             } catch(Exception ignored) {}
         }
+        return null;
+    }
+
+    private static byte[] thumbnail(byte[] data) {
+        BitmapFactory.Options opt=new BitmapFactory.Options();
+        opt.inJustDecodeBounds=true;
+        BitmapFactory.decodeByteArray(data,0,data.length,opt);
+        if(opt.outWidth<32||opt.outHeight<32||opt.outWidth>4096||opt.outHeight>4096)return null;
+        opt.inJustDecodeBounds=false;
+        while(Math.max(opt.outWidth,opt.outHeight)/Math.max(1,opt.inSampleSize)>640)
+            opt.inSampleSize=Math.max(1,opt.inSampleSize)*2;
+        Bitmap bitmap=BitmapFactory.decodeByteArray(data,0,data.length,opt);
+        if(bitmap==null)return null;
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        boolean ok=bitmap.compress(Bitmap.CompressFormat.JPEG,90,out);
+        bitmap.recycle();
+        if(ok && out.size()>0)return out.toByteArray();
         return null;
     }
 

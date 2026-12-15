@@ -74,32 +74,115 @@ export async function catalog(
   signal,
   limit = 30,
   downloadsOnly = false,
+  onPartial,
 ) {
-  if (!downloadsOnly && !jamendoDisabled) {
-    const params = new URLSearchParams({ q: query, genre, limit });
+  const groups = [[], [], [], []];
+  let completed = 0;
+  async function collect(i, job) {
     try {
-      const response = await fetch(
-        (import.meta.env?.VITE_API_ORIGIN || "") + "/api/jamendo?" + params,
-        {
-          signal: AbortSignal.any([
-            signal,
-            AbortSignal.timeout(limit < 10 ? 1000 : 2500),
-          ]),
-        },
-      );
-      if (
-        response.status === 503 ||
-        response.headers.get("content-type")?.includes("text/html")
-      )
-        jamendoDisabled = true;
-      else if (response.ok) {
-        const songs = await response.json();
-        if (Array.isArray(songs) && songs.length) return songs;
-      }
-    } catch {
+      const tracks = await job;
       signal.throwIfAborted();
+      groups[i] = tracks;
+      completed++;
+      if (tracks.length && onPartial) onPartial(mergeCatalog(groups, limit));
+    } catch {}
+  }
+  const primaryJobs = [
+    collect(1, audiusTracks(query, genre, signal, limit, downloadsOnly)),
+  ];
+  if (!downloadsOnly && !jamendoDisabled)
+    primaryJobs.push(collect(0, jamendoTracks(query, genre, signal, limit)));
+  const extra = [];
+  // Expand submitted searches without sending every keystroke to all four services.
+  if (query && limit >= 10) {
+    extra.push(collect(2, openverseTracks(query, genre, signal, limit)));
+    extra.push(collect(3, archiveTracks(query, signal)));
+  }
+  await Promise.all(primaryJobs);
+  if (extra.length) await Promise.all(extra);
+  else if (!groups[0].length && !groups[1].length) {
+    await collect(2, openverseTracks(query, genre, signal, limit));
+    if (!groups[2].length && limit >= 10)
+      await collect(
+        3,
+        archiveTracks(query || (genre === "All" ? "" : genre), signal),
+      );
+  }
+  signal.throwIfAborted();
+  if (!completed) throw Error("Catalog unavailable");
+  return mergeCatalog(groups, limit);
+}
+const normalized = (value) =>
+  (value || "").normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
+export function sameRecording(a, b) {
+  return (
+    a.id !== b.id &&
+    provider(a) !== provider(b) &&
+    a.duration > 0 &&
+    b.duration > 0 &&
+    Math.abs(a.duration - b.duration) <= 2 &&
+    !!normalized(a.artist) &&
+    normalized(a.artist) !== "unknown artist" &&
+    normalized(a.title) &&
+    normalized(a.title) === normalized(b.title) &&
+    normalized(a.artist) === normalized(b.artist)
+  );
+}
+export function mergeCatalog(groups, limit = 30) {
+  const merged = [],
+    ids = new Set();
+  for (let i = 0; i < Math.max(...groups.map((g) => g.length)); i++) {
+    for (const group of groups) {
+      const song = group[i];
+      if (!song || ids.has(song.id)) continue;
+      ids.add(song.id);
+      const existing = merged.find((t) => sameRecording(t, song));
+      if (existing) {
+        existing.alternates = [...(existing.alternates || []), song].slice(
+          0,
+          3,
+        );
+      } else merged.push({ ...song });
     }
   }
+  return merged.slice(0, limit);
+}
+export async function findBackup(track, signal) {
+  if (track.alternates?.length) return track.alternates[0];
+  if (track.id.startsWith("local:") || !track.duration || !track.artist)
+    return null;
+  const matches = await catalog(track.title, "All", signal, 8);
+  return matches
+    .flatMap((t) => [t, ...(t.alternates || [])])
+    .find((t) => sameRecording(track, t));
+}
+async function jamendoTracks(query, genre, signal, limit) {
+  const params = new URLSearchParams({ q: query, genre, limit });
+  try {
+    const response = await fetch(
+      (import.meta.env?.VITE_API_ORIGIN || "") + "/api/jamendo?" + params,
+      {
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(limit < 10 ? 1000 : 2500),
+        ]),
+      },
+    );
+    if (
+      response.status === 503 ||
+      response.headers.get("content-type")?.includes("text/html")
+    )
+      jamendoDisabled = true;
+    else if (response.ok) {
+      const songs = await response.json();
+      if (Array.isArray(songs) && songs.length) return songs;
+    }
+  } catch {
+    signal.throwIfAborted();
+  }
+  return [];
+}
+async function audiusTracks(query, genre, signal, limit, downloadsOnly) {
   const params = new URLSearchParams({
     limit: downloadsOnly ? 100 : limit,
     app_name: "Jhocobai",
@@ -145,47 +228,38 @@ export async function catalog(
       signal.throwIfAborted();
     }
   }
+  if (empty) return [];
+  throw Error("Audius unavailable");
+}
+async function openverseTracks(query, genre, signal, limit) {
   const search = new URLSearchParams({
     q: query || (genre === "All" ? "music" : genre + " music"),
     license: "cc0",
     length: "medium",
     page_size: Math.min(20, limit),
   });
-  try {
-    const { results } = await json(
-      "https://api.openverse.org/v1/audio/?" + search,
-      signal,
-    );
-    const matches = results
-      .filter(
-        (t) =>
-          t.license === "cc0" &&
-          /^https:\/\/cdn\.freesound\.org\/previews\//.test(t.url) &&
-          t.foreign_landing_url?.startsWith("https://freesound.org/"),
-      )
-      .map((t) => ({
-        id: "openverse:" + t.id,
-        title: t.title,
-        artist: t.creator || "Unknown artist",
-        duration: Math.round(t.duration / 1000),
-        stream: t.url,
-        downloadable: true,
-        source: t.foreign_landing_url,
-        image: t.thumbnail || null,
-      }));
-    if (matches.length || limit < 10) return matches;
-    empty = true;
-  } catch (error) {
-    signal.throwIfAborted();
-    if (limit < 10) return [];
-  }
-  try {
-    return await archiveTracks(query || (genre === "All" ? "" : genre), signal);
-  } catch (error) {
-    signal.throwIfAborted();
-    if (empty) return [];
-    throw error;
-  }
+  const { results } = await json(
+    "https://api.openverse.org/v1/audio/?" + search,
+    signal,
+  );
+  const matches = results
+    .filter(
+      (t) =>
+        t.license === "cc0" &&
+        /^https:\/\/cdn\.freesound\.org\/previews\//.test(t.url) &&
+        t.foreign_landing_url?.startsWith("https://freesound.org/"),
+    )
+    .map((t) => ({
+      id: "openverse:" + t.id,
+      title: t.title,
+      artist: t.creator || "Unknown artist",
+      duration: Math.round(t.duration / 1000),
+      stream: t.url,
+      downloadable: true,
+      source: t.foreign_landing_url,
+      image: t.thumbnail || null,
+    }));
+  return matches;
 }
 
 const cc0 = /^https?:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0\/?$/;
@@ -264,6 +338,7 @@ async function archiveTracks(query, signal) {
 }
 
 export function provider(t) {
+  if (t?.id?.startsWith("local:")) return "On device";
   if (t?.id?.startsWith("jamendo:")) return "Jamendo";
   if (t?.id?.startsWith("archive:")) return "Internet Archive";
   return t?.stream ? "Openverse" : "Audius";

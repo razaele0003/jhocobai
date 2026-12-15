@@ -32,6 +32,7 @@ const unique = (values) => [...new Set(values.filter(Boolean))];
 
 export default function Discover({
   downloadsOnly,
+  offlineMode,
   searchRef,
   lists,
   downloads,
@@ -79,7 +80,7 @@ export default function Discover({
     [recent, likes, tracks, downloads, lists, localCatalog],
   );
   useEffect(() => {
-    if (!open || q.length < 2 || /^https?:/.test(q)) return;
+    if (offlineMode || !open || q.length < 2 || /^https?:/.test(q)) return;
     const entry = cache.get(q);
     if (entry && Date.now() - entry.time < 180000) return;
     const controller = new AbortController();
@@ -130,8 +131,17 @@ export default function Discover({
       ? [...cache.values()].reverse().flatMap((entry) => entry.items)
       : [];
     const found = new Map();
-    for (const t of [...exact, ...library, ...prior]) {
-      if (!t || (downloadsOnly && !downloadUrl(t)) || found.has(t.id)) continue;
+    for (const t of offlineMode
+      ? downloads
+      : [...exact, ...library, ...prior]) {
+      if (
+        !t ||
+        (downloadsOnly &&
+          !downloadUrl(t) &&
+          !downloads.some((d) => d.id === t.id)) ||
+        found.has(t.id)
+      )
+        continue;
       if (
         !q ||
         exact.includes(t) ||
@@ -145,8 +155,8 @@ export default function Discover({
     return [...found.values()];
   }, [open, q, cache, library]);
   const choices = unique([
-    ...history,
-    ...ideas,
+    ...(offlineMode ? [] : history),
+    ...(offlineMode ? [] : ideas),
     ...songs.flatMap((t) => [t.artist, t.title]),
   ])
     .filter(matches)

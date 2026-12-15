@@ -7,8 +7,16 @@ import org.json.JSONObject;
 
 final class OfflineStore {
     static File file(Context context, String id) {
-        if (!id.matches("(openverse:|archive:|jamendo:)?[a-zA-Z0-9_-]{1,100}")) throw new IllegalArgumentException();
+        if (!id.matches("(openverse:|archive:|jamendo:|local:)?[a-zA-Z0-9_-]{1,100}")) throw new IllegalArgumentException();
         return new File(context.getNoBackupFilesDir(), "song-" + id.replace(':','-') + ".audio");
+    }
+    // Keep a native index so a completed save survives WebView shutdown.
+    static android.content.SharedPreferences index(Context ctx) {
+        return ctx.getSharedPreferences("offline-tracks",Context.MODE_PRIVATE);
+    }
+    static void remember(Context ctx, JSONObject song) throws Exception {
+        String id=song.getString("id");
+        if (!index(ctx).edit().putString(id,song.toString()).commit()) throw new IOException();
     }
     static String freeUrl(JSONObject track) throws Exception {
         String url = track.getString("stream");
@@ -21,7 +29,7 @@ final class OfflineStore {
     }
     static void download(Context context, JSONObject song) throws Exception {
         String id = song.getString("id");
-        if (id.startsWith("jamendo:")) throw new IOException("Streaming only");
+        if (id.startsWith("jamendo:") || id.startsWith("local:")) throw new IOException("Streaming only");
         File target = file(context,id);
         if (target.isFile()) return;
         String url;

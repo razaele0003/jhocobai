@@ -1,6 +1,13 @@
 ﻿import assert from "node:assert/strict";
 import handler from "./api/jamendo.js";
-import { catalog, downloadUrl, provider } from "./catalog.js";
+import {
+  catalog,
+  downloadUrl,
+  provider,
+  mergeCatalog,
+  sameRecording,
+  findBackup,
+} from "./catalog.js";
 const req = { method: "GET", headers: {}, query: { q: "folk" } };
 const res = {
   setHeader() {},
@@ -61,7 +68,21 @@ global.fetch = async (url) => {
   });
 };
 const signal = new AbortController().signal;
-assert.deepEqual(await catalog("folk", "All", signal), songs);
+const all = await catalog("folk", "All", signal);
+assert.deepEqual(
+  all.map((t) => t.id),
+  ["jamendo:123", "song0", "song1", "song2"],
+);
+const match = { id: "xyz", title: "Song", artist: "Artist", duration: 121 };
+const merged = mergeCatalog([songs, [match]]);
+assert.equal(merged.length, 1);
+assert.equal((await findBackup(merged[0], signal)).id, match.id);
+for (const mismatch of [
+  { title: "Song (Remix)" },
+  { artist: "Cover band" },
+  { duration: 131 },
+])
+  assert.ok(!sameRecording(songs[0], { ...match, ...mismatch }));
 const eligible = await catalog("folk", "All", signal, 30, true);
 assert.deepEqual(
   eligible.map((t) => t.id),
