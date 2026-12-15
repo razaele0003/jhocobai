@@ -1,0 +1,28 @@
+{
+  "name": "jhocobai",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "lucide-react": "^1.92.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
+    "playwright": "^1.66.0",
+    "sharp": "^0.35.6",
+    "vite": "^7.3.8"
+  },
+  "overrides": {
+    "tar": "8.1.8"
+  }
+}
