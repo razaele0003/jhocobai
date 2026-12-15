@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   House,
@@ -24,7 +24,8 @@ import {
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import "./style.css";
 import Discover from "./Discover.jsx";
-import { catalog, primary, mirror } from "./catalog.js";
+import { catalog, directLink, streamRoutes, provider } from "./catalog.js";
+import { readShelf, updateShelf, recommendations } from "./personal.js";
 const android = Capacitor.getPlatform() === "android";
 const music = registerPlugin("JhocoMusic");
 const time = (n) =>
@@ -33,7 +34,14 @@ function saved(key, initial) {
   const [value, set] = useState(
     () => JSON.parse(localStorage.getItem(key)) ?? initial,
   );
-  useEffect(() => localStorage.setItem(key, JSON.stringify(value)), [value]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      localStorage.removeItem("home-catalog-v1");
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+  }, [key, value]);
   return [value, set];
 }
 function cover(t) {
@@ -61,9 +69,10 @@ function videoId(q) {
   }
 }
 function App() {
+  const [shelf, setShelf] = useState(readShelf);
+  const cachedHome = shelf.find((entry) => !entry.key)?.songs;
   const [page, go] = useState("Home"),
-    [tracks, setTracks] = useState([]),
-    [query, setQuery] = useState(""),
+    [tracks, setTracks] = useState(cachedHome || []),
     [term, submit] = useState(""),
     [genre, filter] = useState("All"),
     [status, message] = useState("Loading music…");
@@ -87,6 +96,38 @@ function App() {
     current = queue[index],
     home = page === "Home";
   const [downloads, setDownloads] = saved("downloads", []);
+  const [connected, setConnected] = useState(navigator.onLine);
+  useEffect(() => {
+    const changed = () => setConnected(navigator.onLine);
+    window.addEventListener("offline", changed);
+    window.addEventListener("online", changed);
+    return () => {
+      window.removeEventListener("offline", changed);
+      window.removeEventListener("online", changed);
+    };
+  }, []);
+  const offlineHome = android && !connected && home;
+  const personalized = home && genre === "All";
+  const picks = useMemo(
+    () =>
+      personalized
+        ? recommendations({
+            shelf,
+            history,
+            likes,
+            recent,
+            lists,
+            downloads,
+            trending: tracks,
+          })
+        : [],
+    [personalized, shelf, history, likes, recent, lists, downloads, tracks],
+  );
+  const mixTracks = offlineHome ? downloads : picks.length ? picks : tracks;
+  const localCatalog = useMemo(
+    () => shelf.flatMap((entry) => entry.songs),
+    [shelf],
+  );
   const [pending, setPending] = useState([]);
   const generation = useRef(-1);
   const lastError = useRef("");
@@ -173,23 +214,23 @@ function App() {
   }
   const pause = () => (android ? control("pause") : audio.current.pause());
   const list = lists.find((l) => l.id === page);
-  const rows =
-    list?.songs ??
-    {
-      "Liked Songs": likes,
-      Recent: recent,
-      Queue: queue,
-      Downloads: downloads,
-    }[page] ??
-    tracks;
+  const rows = offlineHome
+    ? downloads
+    : (list?.songs ??
+      {
+        "Liked Songs": likes,
+        Recent: recent,
+        Queue: queue,
+        Downloads: downloads,
+      }[page] ??
+      tracks);
   const liked = (t) => likes.some((x) => x.id === t.id);
   const toggle = (t) =>
     like(liked(t) ? likes.filter((x) => x.id !== t.id) : [t, ...likes]);
   function navigate(p) {
     go(p);
-    if (p === "Search") requestAnimationFrame(() => input.current?.focus());
+    input.current?.reset(p === "Search");
     watch("");
-    setQuery("");
     submit("");
     filter("All");
     fail("");
@@ -197,13 +238,25 @@ function App() {
   }
   useEffect(() => {
     if (!home && page !== "Search") return;
+    if (offlineHome) {
+      message(
+        "You're offline. Download eligible songs while connected to listen here.",
+      );
+      return;
+    }
     const controller = new AbortController();
-    setTracks([]);
+    const cached =
+      genre === "All"
+        ? shelf.find((entry) => entry.key === term.toLowerCase())?.songs
+        : null;
+    setTracks(cached || []);
     message("Loading music…");
     async function load() {
       const songs = await catalog(term, genre, controller.signal);
       if (controller.signal.aborted) return;
       setTracks(songs);
+      if (genre === "All" && songs.length)
+        setShelf(updateShelf(shelf, term, songs));
       message(songs.length ? "" : "No matches. Try another title.");
     }
     load().catch(() => {
@@ -211,7 +264,7 @@ function App() {
         message("Could not load music. Check your connection and retry.");
     });
     return () => controller.abort();
-  }, [term, genre, page, retry]);
+  }, [term, genre, page, retry, offlineHome]);
   useEffect(() => {
     const hide = () => {
       if (document.hidden) watch("");
@@ -241,6 +294,33 @@ function App() {
     watch(id);
     document.querySelector("main").scrollTop = 0;
   }
+  // Warm the connection without starting an unrequested stream.
+  const warmUrl =
+    !android && mixTracks.length ? streamRoutes(mixTracks[0])[0] : "";
+  useEffect(() => {
+    if (!warmUrl || navigator.connection?.saveData) return;
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = new URL(warmUrl).origin;
+    document.head.appendChild(link);
+    return () => link.remove();
+  }, [warmUrl]);
+  function prepare(track) {
+    const a = audio.current;
+    if (
+      android ||
+      current ||
+      !track ||
+      !a.paused ||
+      navigator.connection?.saveData
+    )
+      return;
+    const url = streamRoutes(track)[0];
+    if (a.src !== url) {
+      a.preload = "metadata";
+      a.src = url;
+    }
+  }
   function start(i, songs = rows) {
     if (!songs[i]) return;
     watch("");
@@ -248,19 +328,26 @@ function App() {
     select(i);
     seek(0);
     fail("");
-    if (android) return control("load", { songs, index: i, repeat, shuffle });
+    if (android)
+      return control("load", {
+        songs,
+        index: i,
+        repeat,
+        shuffle,
+        direct: directLink(songs[i].id),
+      });
     const a = audio.current;
     const track = songs[i];
-    const path = track.id + "/stream?app_name=Jhocobai";
-    a.src = track.stream || (track.viaMirror ? mirror : primary) + path;
+    const routes = streamRoutes(track);
+    const first = routes.shift();
     a.onerror = () => {
-      if (!track.stream && !a.dataset.retried) {
-        a.dataset.retried = "yes";
-        a.src = (track.viaMirror ? primary : mirror) + path;
+      if (routes.length) {
+        a.src = routes.shift();
         resume();
       } else fail("Stream unavailable. Try another track.");
     };
-    delete a.dataset.retried;
+    if (a.src !== first || a.error) a.src = first;
+    else if (a.currentTime > 0) a.currentTime = 0;
     resume();
   }
   function resume() {
@@ -334,25 +421,20 @@ function App() {
         </section>
         <small>
           Catalog by{" "}
-          <a
-            href={
-              tracks[0]?.stream ? "https://openverse.org/" : "https://audius.co"
-            }
-            target="_blank"
-          >
-            {tracks[0]?.stream ? "Openverse" : "Audius"} ↗
+          <a href={tracks[0]?.source || "https://audius.co"} target="_blank">
+            {provider(tracks[0])} ↗
           </a>
         </small>
       </aside>
       <main>
         <header>
           <Discover
-            {...{ input, query, setQuery, history, recent, likes }}
+            {...{ history, recent, likes, lists, downloads, localCatalog }}
+            searchRef={input}
             tracks={tracks}
             onAdd={add}
             onPlay={start}
             onSearch={(q) => {
-              setQuery(q);
               const id = videoId(q);
               if (id) {
                 submit("");
@@ -388,59 +470,91 @@ function App() {
           <>
             <article>
               <small>
-                <Headphones size={16} /> WEEKLY SPOTLIGHT
+                <Headphones size={16} />{" "}
+                {offlineHome
+                  ? "OFFLINE"
+                  : picks.length
+                    ? "YOUR MIX"
+                    : "WEEKLY SPOTLIGHT"}
               </small>
-              <h1>Golden Hour</h1>
+              <h1>
+                {offlineHome
+                  ? "Downloads"
+                  : picks.length
+                    ? "Made for you"
+                    : "Golden Hour"}
+              </h1>
               <p>
-                {tracks[0]?.stream
-                  ? "Free music from Openverse · CC0"
-                  : "A sunset soundtrack from Audius trending."}
+                {offlineHome
+                  ? "Music saved on this device."
+                  : picks.length
+                    ? "Inspired by your searches, listens and saved music."
+                    : tracks[0]?.stream
+                      ? "Free music from " + provider(tracks[0]) + " · CC0"
+                      : "A sunset soundtrack from Audius trending."}
               </p>
               <button
                 className="primary"
-                disabled={!tracks.length}
-                onClick={() => start(0, tracks)}
+                disabled={!mixTracks.length}
+                onPointerDown={() => prepare(mixTracks[0])}
+                onClick={() => start(0, mixTracks)}
               >
                 <Play fill="currentColor" />
                 Play mix
               </button>
             </article>
-            <div className="chips">
-              {[
-                "All",
-                "Electronic",
-                "Hip-Hop/Rap",
-                "Pop",
-                "House",
-                "Rock",
-                "Jazz",
-              ].map((g) => (
-                <button
-                  className={genre === g ? "chosen" : ""}
-                  key={g}
-                  onClick={() => filter(g)}
-                >
-                  {g}
-                </button>
-              ))}
-            </div>
-            <h2>{tracks[0]?.stream ? "Openverse picks" : "Trending now"}</h2>
-            <div className="cards">
-              {tracks.slice(0, 6).map((t, i) => (
-                <button key={t.id} onClick={() => start(i)}>
-                  {cover(t)}
-                  <strong>{t.title}</strong>
-                  <span>{t.artist}</span>
-                </button>
-              ))}
-            </div>
+            {!offlineHome && (
+              <>
+                <div className="chips">
+                  {[
+                    "All",
+                    "Electronic",
+                    "Hip-Hop/Rap",
+                    "Pop",
+                    "House",
+                    "Rock",
+                    "Jazz",
+                  ].map((g) => (
+                    <button
+                      className={genre === g ? "chosen" : ""}
+                      key={g}
+                      onClick={() => filter(g)}
+                    >
+                      {g}
+                    </button>
+                  ))}
+                </div>
+                <h2>
+                  {picks.length
+                    ? "Recommended for you"
+                    : tracks[0]?.stream
+                      ? provider(tracks[0]) + " picks"
+                      : "Trending now"}
+                </h2>
+                <div className="cards">
+                  {mixTracks.slice(0, 6).map((t, i) => (
+                    <button
+                      key={t.id}
+                      onPointerDown={() => prepare(t)}
+                      onClick={() => start(i, mixTracks)}
+                    >
+                      {cover(t)}
+                      <strong>{t.title}</strong>
+                      <span>{t.artist}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </>
         )}
         <h2>
           {home
-            ? "Top tracks"
+            ? offlineHome
+              ? "Saved songs"
+              : "Top tracks"
             : page === "Search" && tracks[0]?.stream
-              ? "Openverse · CC0"
+              ? provider(tracks[0]) + " · CC0"
               : list?.name ||
                 (page === "Search" && !term ? "Recommended for you" : page)}
         </h2>
@@ -523,7 +637,11 @@ function App() {
             )}
             {rows.map((t, i) => (
               <div className="row" key={t.id}>
-                <button className="song" onClick={() => start(i)}>
+                <button
+                  className="song"
+                  onPointerDown={() => prepare(t)}
+                  onClick={() => start(i)}
+                >
                   <em>{i + 1}</em>
                   {cover(t)}
                   <div>
@@ -602,8 +720,8 @@ function App() {
                   href={current.source || "https://audius.co" + current.path}
                   target="_blank"
                 >
-                  {current.artist} ·{" "}
-                  {current.stream ? "Openverse · CC0" : "Audius"} ↗
+                  {current.artist} · {provider(current)}
+                  {current.stream ? " · CC0" : ""} ↗
                 </a>
               ) : (
                 "Choose a track"

@@ -1,0 +1,78 @@
+﻿import { recommendations } from "./personal.js";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { preview } from "vite";
+const song = (id, artist, genre) => ({ id, artist, genre, title: id });
+const target = song("Solar", "Sun", "Disco");
+const trending = [
+  song("Calm", "Forest", "Ambient"),
+  song("Dawn", "Ray", "Disco"),
+  song("Heat", "Sun", "Disco"),
+];
+const base = {
+  trending,
+  history: [],
+  shelf: [],
+  likes: [],
+  lists: [],
+  recent: [],
+  downloads: [],
+};
+assert.deepEqual(recommendations(base), []);
+for (const signal of [
+  { likes: [target] },
+  { recent: [target] },
+  { downloads: [target] },
+  { lists: [{ songs: [target] }] },
+]) {
+  const ranked = recommendations({ ...base, ...signal });
+  assert.equal(ranked[0].id, "Solar");
+  assert.equal(ranked[1].id, "Dawn");
+  assert.equal(new Set(ranked.map((t) => t.id)).size, ranked.length);
+}
+const server = await preview({
+  preview: { host: "127.0.0.1", port: 4197, strictPort: true },
+});
+const b = await chromium
+  .launch({ channel: "chrome" })
+  .catch(() => chromium.launch());
+try {
+  const p = await b.newPage();
+  p.setDefaultTimeout(6500);
+  await p.route("**/api/youtube?*", (r) => r.fulfill({ json: [] }));
+  await p.route("https://api.audius.co/**", (r) => {
+    const q = new URL(r.request().url()).searchParams.get("query");
+    return r.fulfill({
+      json: {
+        data: (q ? [target] : trending).map((t) => ({
+          ...t,
+          stream: { url: "https://cdn.example.org/tracks/cidstream/token123" },
+          duration: 180,
+          user: { name: t.artist },
+          is_streamable: true,
+        })),
+      },
+    });
+  });
+  await p.goto("http://127.0.0.1:4197");
+  const input = p.getByRole("combobox");
+  await input.fill("solar");
+  await input.press("Enter");
+  await p.locator(".song").getByText("Solar").waitFor();
+  await p.locator("nav").getByText("Home").click();
+  await p.locator(".cards").getByText("Solar").waitFor();
+  assert.equal(
+    await p.evaluate(() => JSON.stringify(localStorage).includes("token123")),
+    false,
+  );
+  await p.route("https://**/*", (r) => r.abort());
+  await p.reload();
+  await p.getByText("Made for you").waitFor();
+  assert.equal(await p.locator(".cards strong").first().textContent(), "Solar");
+  console.log(
+    "All preference signals, local persistence and cached Home passed",
+  );
+} finally {
+  await b.close();
+  server.httpServer.close();
+}

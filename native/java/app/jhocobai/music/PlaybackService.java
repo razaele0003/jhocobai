@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import androidx.media3.common.*;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 import androidx.media3.session.CommandButton;
@@ -27,11 +28,14 @@ public class PlaybackService extends MediaSessionService {
     String error = "";
     int generation;
     boolean retried;
+    int directIndex = -1;
 
     @Override public void onCreate() {
         super.onCreate();
         active = this;
         player = new ExoPlayer.Builder(this)
+            .setLoadControl(new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(15000, 50000, 350, 1500).build())
             .setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
@@ -70,9 +74,11 @@ public class PlaybackService extends MediaSessionService {
                 int i = player.getCurrentMediaItemIndex();
                 JSONObject song = queue.optJSONObject(i);
                 if (!retried && song != null && !song.has("stream") && !OfflineStore.file(PlaybackService.this,song.optString("id")).exists()) {
-                    retried = true;
+                    boolean alternate = i != directIndex;
+                    retried = alternate;
+                    if (!alternate) directIndex = -1;
                     try {
-                        player.replaceMediaItem(i, item(song,true));
+                        player.replaceMediaItem(i, item(song,alternate));
                         player.prepare();
                         player.play();
                         return;
@@ -91,7 +97,7 @@ public class PlaybackService extends MediaSessionService {
         File local = OfflineStore.file(this,id);
         Uri uri;
         if (local.isFile()) uri = Uri.fromFile(local);
-        else if (id.startsWith("openverse:")) uri = Uri.parse(OfflineStore.freeUrl(song));
+        else if (id.startsWith("openverse:") || id.startsWith("archive:")) uri = Uri.parse(OfflineStore.freeUrl(song));
         else {
             String host = song.optBoolean("viaMirror") ^ alternate ? "discoveryprovider.audius.co" : "api.audius.co";
             uri = Uri.parse("https://" + host + "/v1/tracks/" + id + "/stream?app_name=Jhocobai");
@@ -103,10 +109,18 @@ public class PlaybackService extends MediaSessionService {
         return new MediaItem.Builder().setMediaId(id).setUri(uri).setMediaMetadata(meta.build()).build();
     }
 
-    void loadQueue(JSONArray songs, int index, boolean shuffle, boolean repeat) throws Exception {
+    void loadQueue(JSONArray songs, int index, boolean shuffle, boolean repeat, String direct) throws Exception {
         ArrayList<MediaItem> items = new ArrayList<>();
         for(int i=0;i<songs.length();i++) items.add(item(songs.getJSONObject(i),false));
         if(index<0 || index>=items.size()) throw new IllegalArgumentException();
+        directIndex = -1;
+        JSONObject selected = songs.getJSONObject(index);
+        if (direct.startsWith("https://") && Uri.parse(direct).getPath() != null
+                && Uri.parse(direct).getPath().startsWith("/tracks/cidstream/")
+                && !selected.has("stream") && !OfflineStore.file(this,selected.getString("id")).isFile()) {
+            items.set(index,items.get(index).buildUpon().setUri(direct).build());
+            directIndex = index;
+        }
         queue = songs;
         generation++;
         retried = false;

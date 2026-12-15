@@ -7,11 +7,14 @@ import org.json.JSONObject;
 
 final class OfflineStore {
     static File file(Context context, String id) {
-        if (!id.matches("(openverse:)?[a-zA-Z0-9_-]{1,100}")) throw new IllegalArgumentException();
+        if (!id.matches("(openverse:|archive:)?[a-zA-Z0-9_-]{1,100}")) throw new IllegalArgumentException();
         return new File(context.getNoBackupFilesDir(), "song-" + id.replace(':','-') + ".audio");
     }
     static String freeUrl(JSONObject track) throws Exception {
         String url = track.getString("stream");
+        if (track.getString("id").startsWith("archive:") &&
+            url.startsWith("https://archive.org/download/") &&
+            track.optString("source").startsWith("https://archive.org/details/")) return url;
         if (!url.startsWith("https://cdn.freesound.org/previews/") ||
             !track.optString("source").startsWith("https://freesound.org/")) throw new IOException();
         return url;
@@ -21,7 +24,7 @@ final class OfflineStore {
         File target = file(context,id);
         if (target.isFile()) return;
         String url;
-        if (id.startsWith("openverse:")) url = freeUrl(song);
+        if (id.startsWith("openverse:") || id.startsWith("archive:")) url = freeUrl(song);
         else {
             String endpoint = "https://api.audius.co/v1/tracks/"+id;
             HttpURLConnection info = connect(endpoint+"?app_name=Jhocobai");

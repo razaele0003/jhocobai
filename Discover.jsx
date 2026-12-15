@@ -1,4 +1,10 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+﻿import React, {
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+  useImperativeHandle,
+} from "react";
 import { Search, X, Plus, ArrowRight, Clock3 } from "lucide-react";
 import { catalog } from "./catalog.js";
 
@@ -24,9 +30,10 @@ const ideas = [
 const unique = (values) => [...new Set(values.filter(Boolean))];
 
 export default function Discover({
-  input,
-  query,
-  setQuery,
+  searchRef,
+  lists,
+  downloads,
+  localCatalog,
   history,
   tracks,
   recent,
@@ -37,26 +44,69 @@ export default function Discover({
 }) {
   const [open, show] = useState(false);
   const [index, highlight] = useState(-1);
-  const [results, setResults] = useState(null);
+  // Keep keystrokes local so the player and full track list don't rerender.
+  const [query, setQuery] = useState("");
+  const input = useRef();
   const form = useRef();
+  useImperativeHandle(
+    searchRef,
+    () => ({
+      reset(focus) {
+        setQuery("");
+        highlight(-1);
+        show(focus);
+        if (focus) input.current.focus();
+        else input.current.blur();
+      },
+    }),
+    [],
+  );
   const q = query.trim().toLowerCase();
   const matches = (s) => s.toLowerCase().includes(q);
+  const [cache, setCache] = useState(() => new Map());
+  const lastRequest = useRef(-Infinity);
+  const library = useMemo(
+    () => [
+      ...recent,
+      ...likes,
+      ...tracks,
+      ...downloads,
+      ...lists.flatMap((list) => list.songs),
+      ...localCatalog,
+    ],
+    [recent, likes, tracks, downloads, lists, localCatalog],
+  );
   useEffect(() => {
     if (!open || q.length < 2 || /^https?:/.test(q)) return;
+    const entry = cache.get(q);
+    if (entry && Date.now() - entry.time < 180000) return;
     const controller = new AbortController();
-    const timer = setTimeout(async () => {
+    async function fetchMatches() {
+      lastRequest.current = performance.now();
       try {
-        const items = await catalog(q, "All", controller.signal);
-        if (!controller.signal.aborted) setResults({ q, items });
+        const items = await catalog(q, "All", controller.signal, 8);
+        if (controller.signal.aborted) return;
+        setCache((old) => {
+          const next = new Map(old);
+          next.delete(q);
+          next.set(q, { items, time: Date.now() });
+          if (next.size > 32) next.delete(next.keys().next().value);
+          return next;
+        });
       } catch {
-        if (!controller.signal.aborted) setResults({ q, items: [] });
+        // The dropdown already contains local suggestions. Submit retries a full search.
       }
-    }, 300);
+    }
+    // Send the first request immediately. Coalesce bursts without delaying local results.
+    const delay = 85 - (performance.now() - lastRequest.current);
+    let timer;
+    if (delay <= 0) fetchMatches();
+    else timer = setTimeout(fetchMatches, delay);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [q, open]);
+  }, [open, q, cache]);
   useEffect(() => {
     if (!open) return;
     const outside = (e) => {
@@ -65,18 +115,27 @@ export default function Discover({
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
-  const remote = results?.q === q ? results.items : [];
-  const pool = [...remote, ...recent, ...likes, ...tracks];
-  const songs = [
-    ...new Map(
-      pool
-        .filter(
-          (t) =>
-            t && (remote.includes(t) || matches(t.title) || matches(t.artist)),
-        )
-        .map((t) => [t.id, t]),
-    ).values(),
-  ].slice(0, 4);
+  const songs = useMemo(() => {
+    if (!open) return [];
+    const exact = cache.get(q)?.items || [];
+    const prior = q
+      ? [...cache.values()].reverse().flatMap((entry) => entry.items)
+      : [];
+    const found = new Map();
+    for (const t of [...exact, ...library, ...prior]) {
+      if (!t || found.has(t.id)) continue;
+      if (
+        !q ||
+        exact.includes(t) ||
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q)
+      ) {
+        found.set(t.id, t);
+        if (found.size === 4) break;
+      }
+    }
+    return [...found.values()];
+  }, [open, q, cache, library]);
   const choices = unique([
     ...history,
     ...ideas,
@@ -99,7 +158,11 @@ export default function Discover({
   function choose(i) {
     close();
     if (i >= choices.length && i < total) onPlay(i - choices.length, songs);
-    else onSearch(choices[i] ?? query.trim());
+    else {
+      const selected = choices[i] ?? query.trim();
+      setQuery(selected);
+      onSearch(selected);
+    }
   }
   function keys(e) {
     if (e.nativeEvent.isComposing) return;
@@ -243,9 +306,6 @@ export default function Discover({
               </button>
             </div>
           ))}
-          {q.length >= 2 && results?.q !== q && !/^https?:/.test(q) && (
-            <div className="hint">Finding songs…</div>
-          )}
         </div>
       )}
     </form>

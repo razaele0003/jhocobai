@@ -8,13 +8,16 @@ const browser = await chromium
   .launch({ channel: "chrome" })
   .catch(() => chromium.launch());
 try {
-  for (const all of [false, true]) {
+  for (const mode of ["mirror", "openverse", "archive"]) {
     const p = await browser.newPage();
+    await p.route("**/tracks/cidstream/**", (route) => route.abort());
     await p.route("https://api.audius.co/**", (route) => route.abort());
-    if (all)
+    if (mode !== "mirror")
       await p.route("https://discoveryprovider.audius.co/**", (route) =>
         route.abort(),
       );
+    if (mode === "archive")
+      await p.route("https://api.openverse.org/**", (r) => r.abort());
     await p.goto("http://127.0.0.1:4191");
     await p.locator(".primary:enabled").click({ timeout: 20000 });
     await p.waitForFunction(
@@ -27,7 +30,11 @@ try {
       .evaluate((a) => new URL(a.src).hostname);
     assert.equal(
       host,
-      all ? "cdn.freesound.org" : "discoveryprovider.audius.co",
+      {
+        mirror: "discoveryprovider.audius.co",
+        openverse: "cdn.freesound.org",
+        archive: "archive.org",
+      }[mode],
     );
     console.log("Playback passed", host);
     await p.close();

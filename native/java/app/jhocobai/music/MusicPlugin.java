@@ -45,7 +45,7 @@ public class MusicPlugin extends Plugin {
                     String action=call.getString("action","");
                     switch(action) {
                         case "load": service.loadQueue(call.getArray("songs"),call.getInt("index",0),
-                            call.getBoolean("shuffle",false),call.getBoolean("repeat",false)); break;
+                            call.getBoolean("shuffle",false),call.getBoolean("repeat",false),call.getString("direct","")); break;
                         case "seek": p.seekTo((long)(call.getDouble("value",0.0)*1000)); break;
                         case "volume": p.setVolume(call.getDouble("value",1.0).floatValue()); break;
                         case "shuffle": p.setShuffleModeEnabled(call.getBoolean("value",false)); break;

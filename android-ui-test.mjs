@@ -82,6 +82,11 @@ try {
   await p.locator(".now").getByText("Two", { exact: true }).waitFor();
   await p.locator('[title="Pause"]').click();
   await p.reload();
+  await p.context().setOffline(true);
+  await p.getByRole("heading", { name: "Saved songs" }).waitFor();
+  assert.equal(await p.locator(".song").count(), 1);
+  await p.locator(".primary").click();
+  await p.locator(".now").getByText("One", { exact: true }).waitFor();
   await p.locator("nav").getByText("Library").click();
   await p.locator(".library").getByText("Downloads").click();
   await p.locator(".song").click();
