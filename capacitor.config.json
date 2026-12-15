@@ -1,1 +1,6 @@
-{"appId":"app.jhocobai.music","appName":"Jhocobai","webDir":"dist","android":{"adjustMarginsForEdgeToEdge":"force"}}
+{
+  "appId": "app.jhocobai.music",
+  "appName": "Jhocobai",
+  "webDir": "dist",
+  "android": { "adjustMarginsForEdgeToEdge": "force" }
+}

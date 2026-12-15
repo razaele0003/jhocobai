@@ -1,102 +1,570 @@
-﻿import React,{useEffect,useRef,useState} from 'react'
-import {createRoot} from 'react-dom/client'
-import {House,Heart,Search,Library,Play,Pause,SkipBack,SkipForward,Volume2,ListMusic,Plus,MonitorPlay,X,Clock3,Radio,Repeat,Shuffle,Headphones} from 'lucide-react'
-import {Capacitor} from '@capacitor/core'
-import './style.css'
-const api='https://api.audius.co/v1/tracks/'
-const time=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')
-function saved(key,initial){
- const [value,set]=useState(()=>JSON.parse(localStorage.getItem(key))??initial)
- useEffect(()=>localStorage.setItem(key,JSON.stringify(value)),[value])
- return [value,set]
+﻿import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  House,
+  Heart,
+  Search,
+  Library,
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  ListMusic,
+  Plus,
+  MonitorPlay,
+  X,
+  Clock3,
+  Radio,
+  Repeat,
+  Shuffle,
+  Headphones,
+} from "lucide-react";
+import { Capacitor } from "@capacitor/core";
+import "./style.css";
+const api = "https://api.audius.co/v1/tracks/";
+const time = (n) =>
+  Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
+function saved(key, initial) {
+  const [value, set] = useState(
+    () => JSON.parse(localStorage.getItem(key)) ?? initial,
+  );
+  useEffect(() => localStorage.setItem(key, JSON.stringify(value)), [value]);
+  return [value, set];
 }
-function cover(t){return <img alt="" src={t?.image||'/icon.svg'} onError={e=>e.currentTarget.src='/icon.svg'}/>}
-function videoId(q){
- try{
- const u=new URL(q)
- const id=u.hostname==='youtu.be'?u.pathname.slice(1):/^(www\.|m\.|music\.)?youtube\.com$/.test(u.hostname)?u.searchParams.get('v')||u.pathname.split('/')[2]:''
- return /^[\w-]{11}$/.test(id)?id:null
- }catch{return null}
+function cover(t) {
+  return (
+    <img
+      alt=""
+      decoding="async"
+      src={t?.image || "/icon.svg"}
+      onError={(e) => (e.currentTarget.src = "/icon.svg")}
+    />
+  );
 }
-function App(){
- const [page,go]=useState('Home'),[tracks,setTracks]=useState([]),[query,setQuery]=useState(''),[term,submit]=useState(''),[genre,filter]=useState('All'),[status,message]=useState('Loading music…')
- const [likes,like]=saved('likes',[]),[lists,save]=saved('playlists',[]),[recent,log]=saved('recent',[])
- const [queue,setQueue]=useState([]),[index,select]=useState(0),[playing,play]=useState(false),[pos,seek]=useState(0),[repeat,loop]=useState(false),[shuffle,mix]=useState(false)
- const [adding,add]=useState(null),[video,watch]=useState(''),[error,fail]=useState(''),[retry,reload]=useState(0)
- const audio=useRef(),current=queue[index],yt=page==='YouTube',home=page==='Home'
- const list=lists.find(l=>l.id===page)
- const rows=list?.songs??({'Liked Songs':likes,Recent:recent,Queue:queue}[page]??tracks)
- const liked=t=>likes.some(x=>x.id===t.id)
- const toggle=t=>like(liked(t)?likes.filter(x=>x.id!==t.id):[t,...likes])
- function navigate(p){go(p);watch('');setQuery('');submit('');filter('All');fail('');document.querySelector('main').scrollTop=0}
- useEffect(()=>{
- if(!home&&!yt&&page!=='Search')return
- const controller=new AbortController()
- setTracks([]); message('Loading music…')
- async function load(){
- if(yt&&!term)return message('Paste a YouTube music video link or search by title.')
- const origin=import.meta.env.VITE_API_ORIGIN||''
- if(yt&&Capacitor.isNativePlatform()&&!origin)return message('Paste a YouTube link to play. Keyword search needs a connected server.')
- const url=yt?origin+'/api/youtube?q='+encodeURIComponent(term):api+(term?'search?query='+encodeURIComponent(term):'trending?time=week'+(genre==='All'?'':'&genre='+encodeURIComponent(genre)))+'&limit=30&app_name=Jhocobai'
- const res=await fetch(url,{signal:controller.signal})
- if(!res.ok||!res.headers.get('content-type')?.includes('json'))throw Error()
- const data=await res.json()
- const songs=yt?data:data.data.filter(t=>t.is_streamable&&!t.is_stream_gated).map(t=>({id:t.id,title:t.title,artist:t.user.name,image:t.artwork?.['480x480'],duration:t.duration,path:t.permalink}))
- setTracks(songs);message(songs.length?'':'No matches. Try another title.')
- }
- load().catch(()=>{if(!controller.signal.aborted)message(yt?'YouTube search unavailable. Paste a video link instead.':'Could not load Audius. Check your connection and retry.')})
- return ()=>controller.abort()
- },[term,genre,page,retry])
- useEffect(()=>{
- const hide=()=>{if(document.hidden)watch('')}
- document.addEventListener('visibilitychange',hide)
- return ()=>document.removeEventListener('visibilitychange',hide)
- },[])
- function start(i,songs=rows){
- if(!songs[i])return
- if(yt&&songs===rows){audio.current.pause();watch(songs[i].id);return}
- setQueue(songs);select(i);seek(0);fail('')
- const a=audio.current
- a.src=api+songs[i].id+'/stream?app_name=Jhocobai'
- resume()
- }
- function resume(){watch('');fail('');audio.current.play().catch(e=>{if(e.name!=='AbortError')fail('Stream unavailable. Try another track.')})}
- function next(step){if(queue.length)start(shuffle&&step===1&&queue.length>1?(index+1+Math.floor(Math.random()*(queue.length-1)))%queue.length:(index+step+queue.length)%queue.length,queue)}
- function create(t){
- const name=prompt('Playlist name')?.trim()
- if(!name)return
- const id=crypto.randomUUID()
- save([...lists,{name,id,songs:t?[t]:[]}]);add(null);navigate(id)
- }
- const nav=(p,I,label=p)=><button key={p} className={page===p?'active':''} onClick={()=>navigate(p)}><I/>{label}</button>
- const heart=t=><button title={liked(t)?'Unlike':'Like'} onClick={()=>toggle(t)}><Heart fill={liked(t)?'#bd9aff':'none'} color={liked(t)?'#bd9aff':'currentColor'}/></button>
- return <>
- <aside><b><img src="/icon.svg"/>Jhocobai</b>
- <nav>{nav('Home',House)}{nav('Search',Search)}{nav('YouTube',MonitorPlay)}{nav('Library',Library)}</nav>
- <section>{nav('Liked Songs',Heart)}{nav('Recent',Clock3)}<hr/><button onClick={()=>create()}><Plus/>New playlist</button>{lists.map(l=>nav(l.id,ListMusic,l.name))}</section>
- <small>Music by <a href="https://audius.co" target="_blank">Audius ↗</a></small></aside>
- <main><header><form onSubmit={e=>{e.preventDefault();const q=query.trim();const id=yt&&videoId(q);if(id){audio.current.pause();watch(id);return} watch('');submit(q);go(yt?'YouTube':'Search');reload(retry+1)}}>
- <Search/><input aria-label="Search" placeholder={yt?'YouTube title or video link':'Search songs and artists'} value={query} onChange={e=>setQuery(e.target.value)}/><button title="Search"><Radio/></button></form><img src="/icon.svg" alt="Jhocobai"/></header>
- {home&&<><article><small><Headphones size={16}/> WEEKLY SPOTLIGHT</small><h1>Golden Hour</h1><p>A sunset soundtrack from Audius trending.</p><button className="primary" disabled={!tracks.length} onClick={()=>start(0,tracks)}><Play fill="currentColor"/>Play mix</button></article>
- <div className="chips">{['All','Electronic','Hip-Hop/Rap','Pop','House','Rock','Jazz'].map(g=><button className={genre===g?'chosen':''} key={g} onClick={()=>filter(g)}>{g}</button>)}</div>
- <h2>Trending now</h2><div className="cards">{tracks.slice(0,6).map((t,i)=><button key={t.id} onClick={()=>start(i)}>{cover(t)}<strong>{t.title}</strong><span>{t.artist}</span></button>)}</div></>}
- <h2>{home?'Top tracks':list?.name||page}</h2>
- {page==='Library'?<div className="library">{nav('Liked Songs',Heart)}{nav('Recent',Clock3)}<button onClick={()=>create()}><Plus/>New playlist</button>{lists.map(l=>nav(l.id,ListMusic,l.name))}</div>:<>
- {video&&<div className="video"><button onClick={()=>watch('')}><X/>Close video</button><iframe title="YouTube" src={'https://www.youtube.com/embed/'+video+'?autoplay=1&playsinline=1'} allow="autoplay; encrypted-media; fullscreen" allowFullScreen/><a href={'https://youtu.be/'+video} target="_blank">Open on YouTube ↗</a></div>}
- {list&&<button onClick={()=>{if(confirm('Delete this playlist?')){save(lists.filter(l=>l!==list));navigate('Library')}}}>Delete playlist</button>}
- {!rows.length&&<p>{home||yt||page==='Search'?status:'Nothing here yet. Explore music on Home.'}{status.startsWith('Could')&&home&&<button onClick={()=>reload(retry+1)}>Retry</button>}</p>}
- {rows.map((t,i)=><div className="row" key={t.id}><button className="song" onClick={()=>start(i)}><em>{i+1}</em>{cover(t)}<div><strong className={current?.id===t.id?'accent':''}>{t.title}</strong><span>{t.artist}</span></div></button>
- {yt?<span>YouTube</span>:<>{heart(t)}<button title={list?'Remove from playlist':'Add to playlist'} onClick={()=>list?save(lists.map(l=>l===list?{...l,songs:l.songs.filter(s=>s.id!==t.id)}:l)):add(t)}>{list?<X/>:<Plus/>}</button><span>{time(t.duration)}</span></>}</div>)}</>}
- </main>
- <footer><audio ref={audio} onPlaying={()=>{play(true);if(current)log([current,...recent.filter(t=>t.id!==current.id)].slice(0,40))}} onPause={()=>play(false)} onTimeUpdate={e=>seek(e.target.currentTime)} onEnded={()=>repeat?start(index,queue):next(1)}/>
- <div className="now">{cover(current)}<div><strong>{current?.title||'Jhocobai'}</strong><span>{current?<a href={'https://audius.co'+current.path} target="_blank">{current.artist} · Audius ↗</a>:'Choose a track'}</span></div>{current&&heart(current)}</div>
- <div className="transport"><div><button title="Shuffle" className={shuffle?'accent':''} onClick={()=>mix(!shuffle)}><Shuffle/></button><button title="Previous" onClick={()=>next(-1)}><SkipBack fill="currentColor"/></button><button className="round" title={playing?'Pause':'Play'} disabled={!current} onClick={()=>playing?audio.current.pause():resume()}>{playing?<Pause fill="currentColor"/>:<Play fill="currentColor"/>}</button><button title="Next" onClick={()=>next(1)}><SkipForward fill="currentColor"/></button><button title="Repeat track" className={repeat?'accent':''} onClick={()=>loop(!repeat)}><Repeat/></button></div>
- <label>{time(pos)}<input aria-label="Position" type="range" value={pos} max={current?.duration||0} onChange={e=>{if(current)audio.current.currentTime=+e.target.value}}/>{time(current?.duration||0)}</label></div>
- <div className="tools"><button title="Queue" onClick={()=>navigate('Queue')}><ListMusic/></button><Volume2/><input aria-label="Volume" type="range" defaultValue="1" min="0" max="1" step=".01" onChange={e=>audio.current.volume=+e.target.value}/></div></footer>
- {adding&&<div className="modal"><section><button onClick={()=>add(null)}><X/>Close</button><h2>Add to playlist</h2><button onClick={()=>create(adding)}><Plus/>New playlist</button>{lists.map(l=><button key={l.id} onClick={()=>{save(lists.map(x=>x===l&&!l.songs.some(t=>t.id===adding.id)?{...x,songs:[...x.songs,adding]}:x));add(null)}}>{l.name}</button>)}</section></div>}
- {error&&<button className="toast" onClick={()=>fail('')}>{error}<X/></button>}
- </>
+function videoId(q) {
+  try {
+    const u = new URL(q);
+    const id =
+      u.hostname === "youtu.be"
+        ? u.pathname.slice(1)
+        : /^(www\.|m\.|music\.)?youtube\.com$/.test(u.hostname)
+          ? u.searchParams.get("v") || u.pathname.split("/")[2]
+          : "";
+    return /^[\w-]{11}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
 }
-createRoot(document.getElementById('root')).render(<App/>)
-
-
+function App() {
+  const [page, go] = useState("Home"),
+    [tracks, setTracks] = useState([]),
+    [query, setQuery] = useState(""),
+    [term, submit] = useState(""),
+    [genre, filter] = useState("All"),
+    [status, message] = useState("Loading music…");
+  const [likes, like] = saved("likes", []),
+    [lists, save] = saved("playlists", []),
+    [recent, log] = saved("recent", []);
+  const [queue, setQueue] = useState([]),
+    [index, select] = useState(0),
+    [playing, play] = useState(false),
+    [pos, seek] = useState(0),
+    [repeat, loop] = useState(false),
+    [shuffle, mix] = useState(false);
+  const [adding, add] = useState(null),
+    [video, watch] = useState(""),
+    [error, fail] = useState(""),
+    [retry, reload] = useState(0);
+  const audio = useRef(),
+    current = queue[index],
+    yt = page === "YouTube",
+    home = page === "Home";
+  const list = lists.find((l) => l.id === page);
+  const rows =
+    list?.songs ??
+    { "Liked Songs": likes, Recent: recent, Queue: queue }[page] ??
+    tracks;
+  const liked = (t) => likes.some((x) => x.id === t.id);
+  const toggle = (t) =>
+    like(liked(t) ? likes.filter((x) => x.id !== t.id) : [t, ...likes]);
+  function navigate(p) {
+    go(p);
+    watch("");
+    setQuery("");
+    submit("");
+    filter("All");
+    fail("");
+    document.querySelector("main").scrollTop = 0;
+  }
+  useEffect(() => {
+    if (!home && !yt && page !== "Search") return;
+    const controller = new AbortController();
+    setTracks([]);
+    message("Loading music…");
+    async function load() {
+      if (yt && !term)
+        return message("Paste a YouTube music video link or search by title.");
+      const origin = import.meta.env.VITE_API_ORIGIN || "";
+      if (yt && Capacitor.isNativePlatform() && !origin)
+        return message(
+          "Paste a YouTube link to play. Keyword search needs a connected server.",
+        );
+      const url = yt
+        ? origin + "/api/youtube?q=" + encodeURIComponent(term)
+        : api +
+          (term
+            ? "search?query=" + encodeURIComponent(term)
+            : "trending?time=week" +
+              (genre === "All" ? "" : "&genre=" + encodeURIComponent(genre))) +
+          "&limit=30&app_name=Jhocobai";
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok || !res.headers.get("content-type")?.includes("json"))
+        throw Error();
+      const data = await res.json();
+      const songs = yt
+        ? data
+        : data.data
+            .filter((t) => t.is_streamable && !t.is_stream_gated)
+            .map((t) => ({
+              id: t.id,
+              title: t.title,
+              artist: t.user.name,
+              image: t.artwork?.["480x480"],
+              duration: t.duration,
+              path: t.permalink,
+            }));
+      setTracks(songs);
+      message(songs.length ? "" : "No matches. Try another title.");
+    }
+    load().catch(() => {
+      if (!controller.signal.aborted)
+        message(
+          yt
+            ? "YouTube search unavailable. Paste a video link instead."
+            : "Could not load Audius. Check your connection and retry.",
+        );
+    });
+    return () => controller.abort();
+  }, [term, genre, page, retry]);
+  useEffect(() => {
+    const hide = () => {
+      if (document.hidden) watch("");
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, []);
+  function start(i, songs = rows) {
+    if (!songs[i]) return;
+    if (yt && songs === rows) {
+      audio.current.pause();
+      watch(songs[i].id);
+      return;
+    }
+    watch("");
+    setQueue(songs);
+    select(i);
+    seek(0);
+    fail("");
+    const a = audio.current;
+    a.src = api + songs[i].id + "/stream?app_name=Jhocobai";
+    resume();
+  }
+  function resume() {
+    watch("");
+    fail("");
+    audio.current.play().catch((e) => {
+      if (e.name !== "AbortError")
+        fail("Stream unavailable. Try another track.");
+    });
+  }
+  function next(step) {
+    if (queue.length)
+      start(
+        shuffle && step === 1 && queue.length > 1
+          ? (index + 1 + Math.floor(Math.random() * (queue.length - 1))) %
+              queue.length
+          : (index + step + queue.length) % queue.length,
+        queue,
+      );
+  }
+  function create(t) {
+    const name = prompt("Playlist name")?.trim();
+    if (!name) return;
+    const id = crypto.randomUUID();
+    save([...lists, { name, id, songs: t ? [t] : [] }]);
+    add(null);
+    navigate(id);
+  }
+  const nav = (p, I, label = p) => (
+    <button
+      key={p}
+      className={page === p ? "active" : ""}
+      onClick={() => navigate(p)}
+    >
+      <I />
+      {label}
+    </button>
+  );
+  const heart = (t) => (
+    <button title={liked(t) ? "Unlike" : "Like"} onClick={() => toggle(t)}>
+      <Heart
+        fill={liked(t) ? "#bd9aff" : "none"}
+        color={liked(t) ? "#bd9aff" : "currentColor"}
+      />
+    </button>
+  );
+  return (
+    <>
+      <aside>
+        <b>
+          <img src="/icon.svg" />
+          Jhocobai
+        </b>
+        <nav>
+          {nav("Home", House)}
+          {nav("Search", Search)}
+          {nav("YouTube", MonitorPlay)}
+          {nav("Library", Library)}
+        </nav>
+        <section>
+          {nav("Liked Songs", Heart)}
+          {nav("Recent", Clock3)}
+          <hr />
+          <button onClick={() => create()}>
+            <Plus />
+            New playlist
+          </button>
+          {lists.map((l) => nav(l.id, ListMusic, l.name))}
+        </section>
+        <small>
+          Music by{" "}
+          <a href="https://audius.co" target="_blank">
+            Audius ↗
+          </a>
+        </small>
+      </aside>
+      <main>
+        <header>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = query.trim();
+              const id = yt && videoId(q);
+              if (id) {
+                audio.current.pause();
+                watch(id);
+                return;
+              }
+              watch("");
+              document.querySelector("main").scrollTop = 0;
+              submit(q);
+              go(yt ? "YouTube" : "Search");
+              reload(retry + 1);
+            }}
+          >
+            <Search />
+            <input
+              aria-label="Search"
+              placeholder={
+                yt ? "YouTube title or video link" : "Search songs and artists"
+              }
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <button title="Search">
+              <Radio />
+            </button>
+          </form>
+          <img src="/icon.svg" alt="Jhocobai" />
+        </header>
+        {home && (
+          <>
+            <article>
+              <small>
+                <Headphones size={16} /> WEEKLY SPOTLIGHT
+              </small>
+              <h1>Golden Hour</h1>
+              <p>A sunset soundtrack from Audius trending.</p>
+              <button
+                className="primary"
+                disabled={!tracks.length}
+                onClick={() => start(0, tracks)}
+              >
+                <Play fill="currentColor" />
+                Play mix
+              </button>
+            </article>
+            <div className="chips">
+              {[
+                "All",
+                "Electronic",
+                "Hip-Hop/Rap",
+                "Pop",
+                "House",
+                "Rock",
+                "Jazz",
+              ].map((g) => (
+                <button
+                  className={genre === g ? "chosen" : ""}
+                  key={g}
+                  onClick={() => filter(g)}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+            <h2>Trending now</h2>
+            <div className="cards">
+              {tracks.slice(0, 6).map((t, i) => (
+                <button key={t.id} onClick={() => start(i)}>
+                  {cover(t)}
+                  <strong>{t.title}</strong>
+                  <span>{t.artist}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <h2>{home ? "Top tracks" : list?.name || page}</h2>
+        {page === "Library" ? (
+          <div className="library">
+            {nav("Liked Songs", Heart)}
+            {nav("Recent", Clock3)}
+            <button onClick={() => create()}>
+              <Plus />
+              New playlist
+            </button>
+            {lists.map((l) => nav(l.id, ListMusic, l.name))}
+          </div>
+        ) : (
+          <>
+            {video && (
+              <div className="video">
+                <button onClick={() => watch("")}>
+                  <X />
+                  Close video
+                </button>
+                <iframe
+                  title="YouTube"
+                  src={
+                    "https://www.youtube.com/embed/" +
+                    video +
+                    "?autoplay=1&playsinline=1"
+                  }
+                  allow="autoplay; encrypted-media; fullscreen"
+                  allowFullScreen
+                />
+                <a href={"https://youtu.be/" + video} target="_blank">
+                  Open on YouTube ↗
+                </a>
+              </div>
+            )}
+            {list && (
+              <button
+                onClick={() => {
+                  if (confirm("Delete this playlist?")) {
+                    save(lists.filter((l) => l !== list));
+                    navigate("Library");
+                  }
+                }}
+              >
+                Delete playlist
+              </button>
+            )}
+            {!rows.length && (
+              <p>
+                {home || yt || page === "Search"
+                  ? status
+                  : "Nothing here yet. Explore music on Home."}
+                {status.startsWith("Could") && home && (
+                  <button onClick={() => reload(retry + 1)}>Retry</button>
+                )}
+              </p>
+            )}
+            {rows.map((t, i) => (
+              <div className="row" key={t.id}>
+                <button className="song" onClick={() => start(i)}>
+                  <em>{i + 1}</em>
+                  {cover(t)}
+                  <div>
+                    <strong className={current?.id === t.id ? "accent" : ""}>
+                      {t.title}
+                    </strong>
+                    <span>{t.artist}</span>
+                  </div>
+                </button>
+                {yt ? (
+                  <span>YouTube</span>
+                ) : (
+                  <>
+                    {heart(t)}
+                    <button
+                      title={list ? "Remove from playlist" : "Add to playlist"}
+                      onClick={() =>
+                        list
+                          ? save(
+                              lists.map((l) =>
+                                l === list
+                                  ? {
+                                      ...l,
+                                      songs: l.songs.filter(
+                                        (s) => s.id !== t.id,
+                                      ),
+                                    }
+                                  : l,
+                              ),
+                            )
+                          : add(t)
+                      }
+                    >
+                      {list ? <X /> : <Plus />}
+                    </button>
+                    <span>{time(t.duration)}</span>
+                  </>
+                )}
+              </div>
+            ))}
+          </>
+        )}
+      </main>
+      <footer>
+        <audio
+          ref={audio}
+          onPlaying={() => {
+            play(true);
+            if (current)
+              log(
+                [current, ...recent.filter((t) => t.id !== current.id)].slice(
+                  0,
+                  40,
+                ),
+              );
+          }}
+          onPause={() => play(false)}
+          onTimeUpdate={(e) => seek(e.target.currentTime)}
+          onEnded={() => (repeat ? start(index, queue) : next(1))}
+        />
+        <div className="now">
+          {cover(current)}
+          <div>
+            <strong>{current?.title || "Jhocobai"}</strong>
+            <span>
+              {current ? (
+                <a href={"https://audius.co" + current.path} target="_blank">
+                  {current.artist} · Audius ↗
+                </a>
+              ) : (
+                "Choose a track"
+              )}
+            </span>
+          </div>
+          {current && heart(current)}
+        </div>
+        <div className="transport">
+          <div>
+            <button
+              title="Shuffle"
+              className={shuffle ? "accent" : ""}
+              onClick={() => mix(!shuffle)}
+            >
+              <Shuffle />
+            </button>
+            <button title="Previous" onClick={() => next(-1)}>
+              <SkipBack fill="currentColor" />
+            </button>
+            <button
+              className="round"
+              title={playing ? "Pause" : "Play"}
+              disabled={!current}
+              onClick={() => (playing ? audio.current.pause() : resume())}
+            >
+              {playing ? (
+                <Pause fill="currentColor" />
+              ) : (
+                <Play fill="currentColor" />
+              )}
+            </button>
+            <button title="Next" onClick={() => next(1)}>
+              <SkipForward fill="currentColor" />
+            </button>
+            <button
+              title="Repeat track"
+              className={repeat ? "accent" : ""}
+              onClick={() => loop(!repeat)}
+            >
+              <Repeat />
+            </button>
+          </div>
+          <label>
+            {time(pos)}
+            <input
+              aria-label="Position"
+              type="range"
+              value={pos}
+              max={current?.duration || 0}
+              onChange={(e) => {
+                if (current) audio.current.currentTime = +e.target.value;
+              }}
+            />
+            {time(current?.duration || 0)}
+          </label>
+        </div>
+        <div className="tools">
+          <button title="Queue" onClick={() => navigate("Queue")}>
+            <ListMusic />
+          </button>
+          <Volume2 />
+          <input
+            aria-label="Volume"
+            type="range"
+            defaultValue="1"
+            min="0"
+            max="1"
+            step=".01"
+            onChange={(e) => (audio.current.volume = +e.target.value)}
+          />
+        </div>
+      </footer>
+      {adding && (
+        <div className="modal">
+          <section>
+            <button onClick={() => add(null)}>
+              <X />
+              Close
+            </button>
+            <h2>Add to playlist</h2>
+            <button onClick={() => create(adding)}>
+              <Plus />
+              New playlist
+            </button>
+            {lists.map((l) => (
+              <button
+                key={l.id}
+                onClick={() => {
+                  save(
+                    lists.map((x) =>
+                      x === l && !l.songs.some((t) => t.id === adding.id)
+                        ? { ...x, songs: [...x.songs, adding] }
+                        : x,
+                    ),
+                  );
+                  add(null);
+                }}
+              >
+                {l.name}
+              </button>
+            ))}
+          </section>
+        </div>
+      )}
+      {error && (
+        <button className="toast" onClick={() => fail("")}>
+          {error}
+          <X />
+        </button>
+      )}
+    </>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);
