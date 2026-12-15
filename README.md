@@ -1,0 +1,38 @@
+﻿# Jhocobai
+
+<img src="public/icon.svg" width="88" alt="Jhocobai sunglasses icon">
+
+A React and Vite music player for the web and Android. The home mix uses current Audius trends. Genre filters change the mix. Select a song to queue the displayed list, or use + to save it in a playlist. Likes, history and playlists live in local storage on each device. Clearing site data or uninstalling the APK removes them.
+
+## Deploy to Vercel
+
+1. Import [razaele0003/jhocobai](https://github.com/razaele0003/jhocobai) into Vercel. Use the repository root, the Vite preset, Node 22, `npm run build` and `dist`. Leave the root-level api directory in place for Vercel Functions.
+2. Deploy. Audius playback and pasting public YouTube video links work without a developer key, subject to availability and embed permissions.
+3. For optional YouTube title search, enable YouTube Data API v3 in Google Cloud. Restrict the key to that API. Add `YOUTUBE_API_KEY` to Vercel's server environment and redeploy. Never prefix this secret with VITE or place it in the APK. The public search endpoint shares the project quota. Configure Vercel rate limiting before promoting the app.
+
+To test locally, use Node 22.12+ and run `npm ci`, then `npm run dev`. Use `vercel dev` for the server function. For the live browser test, run `npm run build`, install Chrome or run `npx playwright install chromium`, then `node smoke.mjs`. The test depends on a working Audius connection.
+
+## Android testing
+
+Open [Android APK runs](https://github.com/razaele0003/jhocobai/actions/workflows/android.yml), choose a successful build and download the Jhocobai artifact. Extract app-debug.apk. This is a test build with a temporary debug signature. Back up any important lists before uninstalling an older build if signatures differ. A store release needs a stable private signing key.
+
+The APK bundles the website assets. To enable title search in the APK after deployment, add a GitHub Actions **variable** named `VITE_API_ORIGIN` containing the public Vercel HTTPS origin without a trailing slash. Run the workflow again. Only the public URL belongs in this variable.
+
+To build locally from a fresh checkout, install JDK 21 and Android SDK 35, run `npm ci`, `npm run build`, `npx cap add android`, and `node android.mjs`. From android run `./gradlew assembleDebug` or `gradlew.bat assembleDebug` on Windows. For later web changes use `npx cap sync android` after rebuilding.
+
+## Spotify feature analysis and design decisions
+
+Spotify's public help describes three important listening flows. This project implements the music essentials with independent artwork and a local library.
+
+| Reference | Jhocobai behavior | Boundary |
+| --- | --- | --- |
+| [Search](https://support.spotify.com/us/article/search/) | Search Audius by text and explore genres. YouTube has a separate tab. | Results are tracks and videos. No lyrics index, podcast catalog or artist profiles. |
+| [Your Library](https://support.spotify.com/us/article/your-library/) | Like tracks, create playlists, remove songs, revisit recent plays. | Device-local storage. No login or cloud sync. |
+| [Play Queue](https://support.spotify.com/us/article/play-queue/) | Persistent player, queue view, skip, seek, shuffle and repeat one. | Selecting a list replaces the queue. Manual reordering and remote control are future work. |
+| Discovery | Weekly trending tracks and filters provide a starting mix for new listeners. | No personalized recommendation model. |
+
+Spotify's [Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk/) requires eligible Premium accounts. This app uses [Audius](https://docs.audius.org/) for streamable, ungated tracks and links back to each playing track. Availability, API limits and rights depend on the provider. It does not offer Spotify's catalog or offline downloads.
+
+[YouTube Search](https://developers.google.com/youtube/v3/docs/search/list) runs on explicit submission. The [default daily search quota](https://developers.google.com/youtube/v3/determine_quota_cost) is 100 calls per project, so 20 people making five distinct searches each could use it up. Direct links skip the search call. The [official embed](https://developers.google.com/youtube/iframe_api_reference) stays visible and is removed when the page is hidden. No audio extraction, background YouTube mode or video caching. See [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies).
+
+Before a wider launch, test Android audio interruptions, screen rotation and video playback on physical devices, review provider terms and publish a privacy notice covering third-party requests to Audius, YouTube and the search server. This project is independent of Spotify.
