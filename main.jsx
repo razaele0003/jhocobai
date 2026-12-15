@@ -1,6 +1,6 @@
 ﻿import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {House,Heart,Search,Library,Play,Pause,SkipBack,SkipForward,Volume2,ListMusic,Plus,Youtube,Music2,X,Clock3,Radio,Repeat,Shuffle,Headphones} from 'lucide-react'
+import {House,Heart,Search,Library,Play,Pause,SkipBack,SkipForward,Volume2,ListMusic,Plus,MonitorPlay,X,Clock3,Radio,Repeat,Shuffle,Headphones} from 'lucide-react'
 import {Capacitor} from '@capacitor/core'
 import './style.css'
 const api='https://api.audius.co/v1/tracks/'
@@ -72,7 +72,7 @@ function App(){
  const heart=t=><button title={liked(t)?'Unlike':'Like'} onClick={()=>toggle(t)}><Heart fill={liked(t)?'#bd9aff':'none'} color={liked(t)?'#bd9aff':'currentColor'}/></button>
  return <>
  <aside><b><img src="/icon.svg"/>Jhocobai</b>
- <nav>{nav('Home',House)}{nav('Search',Search)}{nav('YouTube',Youtube)}{nav('Library',Library)}</nav>
+ <nav>{nav('Home',House)}{nav('Search',Search)}{nav('YouTube',MonitorPlay)}{nav('Library',Library)}</nav>
  <section>{nav('Liked Songs',Heart)}{nav('Recent',Clock3)}<hr/><button onClick={()=>create()}><Plus/>New playlist</button>{lists.map(l=>nav(l.id,ListMusic,l.name))}</section>
  <small>Music by <a href="https://audius.co" target="_blank">Audius ↗</a></small></aside>
  <main><header><form onSubmit={e=>{e.preventDefault();const q=query.trim();const id=yt&&videoId(q);if(id){audio.current.pause();watch(id);return} watch('');submit(q);go(yt?'YouTube':'Search');reload(retry+1)}}>
@@ -98,4 +98,5 @@ function App(){
  </>
 }
 createRoot(document.getElementById('root')).render(<App/>)
+
 
