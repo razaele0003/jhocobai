@@ -25,7 +25,7 @@ try {
   await page.screenshot({ path: "desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: "phone.png" });
-  await page.getByText("YouTube", { exact: true }).click();
+  assert.equal(await page.locator("nav").getByText("YouTube").count(), 0);
   await page.fill('input[aria-label="Search"]', "https://youtu.be/dQw4w9WgXcQ");
   await page.keyboard.press("Enter");
   await page.waitForSelector("iframe");

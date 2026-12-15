@@ -10,6 +10,6 @@
  <ImageView android:id="@+id/previous" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:padding="10dp" android:tint="#DDC8FF" android:contentDescription="previous" android:src="@android:drawable/ic_media_previous"/>
 <ImageView android:id="@+id/toggle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:padding="10dp" android:tint="#DDC8FF" android:contentDescription="toggle" android:src="@android:drawable/ic_media_play"/>
 <ImageView android:id="@+id/next" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:padding="10dp" android:tint="#DDC8FF" android:contentDescription="next" android:src="@android:drawable/ic_media_next"/>
-<ImageView android:id="@+id/stop" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:padding="10dp" android:tint="#DDC8FF" android:contentDescription="stop" android:src="@android:drawable/ic_delete"/>
+<ImageView android:id="@+id/stop" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:padding="10dp" android:tint="#DDC8FF" android:contentDescription="Stop" android:src="@drawable/stop_icon"/>
  </LinearLayout>
 </LinearLayout>

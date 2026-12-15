@@ -17,7 +17,7 @@ The Android app uses the same responsive interface shown here. These previews we
 
 ## How it works
 
-The home mix uses current Audius trends. Genre filters change the mix. Select a song to queue the displayed list, or use + to save it in a playlist. Likes, history and playlists live in local storage on each device. Clearing site data or uninstalling the APK removes them.
+The home mix uses current Audius trends. Genre filters change the mix. Open Search for recommendations, then type to see matching songs and artists. Use the arrow keys and Enter or select a suggestion. Select a song to queue the displayed list, or use + to save it in a playlist. Likes, history and playlists live in local storage on each device. Clearing site data or uninstalling the APK removes them.
 
 ## Deploy to Vercel
 
@@ -26,6 +26,14 @@ The home mix uses current Audius trends. Genre filters change the mix. Select a 
 3. For optional YouTube title search, enable YouTube Data API v3 in Google Cloud. Restrict the key to that API. Add `YOUTUBE_API_KEY` to Vercel's server environment and redeploy. Never prefix this secret with VITE or place it in the APK. The public search endpoint shares the project quota. Configure Vercel rate limiting before promoting the app.
 
 To test locally, use Node 22.12+ and run `npm ci`, then `npm run dev`. Use `vercel dev` for the server function. For the live browser test, run `npm run build`, install Chrome or run `npx playwright install chromium`, then `node smoke.mjs`. The test depends on a working Audius connection.
+
+## Android player and offline music
+
+Start an audio track to use the Android media notification and lock-screen controls. The controls shown depend on the device. To add the home-screen player, long-press an empty space on the home screen, open **Widgets** and place **Jhocobai Player**. Start a queue in the app before using the widget.
+
+Use the download arrow on eligible tracks. The check mark means a local copy is ready. Open **Library ? Downloads** to play saved tracks without a connection. Tap the check mark to remove a copy. Uninstalling removes downloads. Files stay inside the Android app and are limited to 250 MiB each.
+
+Audius downloads require an artist-enabled, ungated download. Openverse results are limited to CC0 Freesound audio. YouTube music videos use the visible online player and cannot be saved or played in the background.
 
 ## Android download
 
@@ -43,7 +51,7 @@ Spotify's public help describes three important listening flows. This project im
 
 | Reference | Jhocobai behavior | Boundary |
 | --- | --- | --- |
-| [Search](https://support.spotify.com/us/article/search/) | Search Audius by text and explore genres. YouTube has a separate tab. | Results are tracks and videos. No lyrics index, podcast catalog or artist profiles. |
+| [Search](https://support.spotify.com/us/article/search/) | Search Audius by text and explore genres. Submitted music searches also show matching YouTube music videos in a labeled section. | Results are tracks and videos. No lyrics index, podcast catalog or artist profiles. |
 | [Your Library](https://support.spotify.com/us/article/your-library/) | Like tracks, create playlists, remove songs, revisit recent plays. | Device-local storage. No login or cloud sync. |
 | [Play Queue](https://support.spotify.com/us/article/play-queue/) | Persistent player, queue view, skip, seek, shuffle and repeat one. | Selecting a list replaces the queue. Manual reordering and remote control are future work. |
 | Discovery | Weekly trending tracks and filters provide a starting mix for new listeners. | No personalized recommendation model. |

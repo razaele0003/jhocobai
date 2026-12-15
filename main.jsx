@@ -15,7 +15,6 @@ import {
   Volume2,
   ListMusic,
   Plus,
-  MonitorPlay,
   X,
   Clock3,
   Repeat,
@@ -78,6 +77,7 @@ function App() {
     [repeat, loop] = useState(false),
     [shuffle, mix] = useState(false);
   const [adding, add] = useState(null),
+    [musicVideos, setVideos] = useState([]),
     [video, watch] = useState(""),
     [error, fail] = useState(""),
     [retry, reload] = useState(0);
@@ -85,7 +85,6 @@ function App() {
   const [history, remember] = saved("search-history", []);
   const audio = useRef(),
     current = queue[index],
-    yt = page === "YouTube",
     home = page === "Home";
   const [downloads, setDownloads] = saved("downloads", []);
   const [pending, setPending] = useState([]);
@@ -197,38 +196,19 @@ function App() {
     document.querySelector("main").scrollTop = 0;
   }
   useEffect(() => {
-    if (!home && !yt && page !== "Search") return;
+    if (!home && page !== "Search") return;
     const controller = new AbortController();
     setTracks([]);
     message("Loading music…");
     async function load() {
-      if (yt && !term)
-        return message("Paste a YouTube music video link or search by title.");
-      const origin = import.meta.env.VITE_API_ORIGIN || "";
-      if (yt && Capacitor.isNativePlatform() && !origin)
-        return message(
-          "Paste a YouTube link to play. Keyword search needs a connected server.",
-        );
-      let songs;
-      if (yt) {
-        const res = await fetch(
-          origin + "/api/youtube?q=" + encodeURIComponent(term),
-          { signal: controller.signal },
-        );
-        if (!res.ok) throw Error();
-        songs = await res.json();
-      } else songs = await catalog(term, genre, controller.signal);
+      const songs = await catalog(term, genre, controller.signal);
       if (controller.signal.aborted) return;
       setTracks(songs);
       message(songs.length ? "" : "No matches. Try another title.");
     }
     load().catch(() => {
       if (!controller.signal.aborted)
-        message(
-          yt
-            ? "YouTube search unavailable. Paste a video link instead."
-            : "Could not load music. Check your connection and retry.",
-        );
+        message("Could not load music. Check your connection and retry.");
     });
     return () => controller.abort();
   }, [term, genre, page, retry]);
@@ -239,13 +219,30 @@ function App() {
     document.addEventListener("visibilitychange", hide);
     return () => document.removeEventListener("visibilitychange", hide);
   }, []);
+  useEffect(() => {
+    setVideos([]);
+    if (page !== "Search" || !term) return;
+    const origin = import.meta.env.VITE_API_ORIGIN || "";
+    if (android && !origin) return;
+    const controller = new AbortController();
+    fetch(origin + "/api/youtube?q=" + encodeURIComponent(term), {
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data)) setVideos(data);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [term, page, retry]);
+  function openVideo(id) {
+    pause();
+    go("Search");
+    watch(id);
+    document.querySelector("main").scrollTop = 0;
+  }
   function start(i, songs = rows) {
     if (!songs[i]) return;
-    if (yt && songs === rows) {
-      pause();
-      watch(songs[i].id);
-      return;
-    }
     watch("");
     setQueue(songs);
     select(i);
@@ -322,7 +319,6 @@ function App() {
         <nav>
           {nav("Home", House)}
           {nav("Search", Search)}
-          {nav("YouTube", MonitorPlay)}
           {nav("Library", Library)}
         </nav>
         <section>
@@ -351,16 +347,16 @@ function App() {
       <main>
         <header>
           <Discover
-            {...{ input, query, setQuery, yt, history, recent, likes }}
-            tracks={yt ? [] : tracks}
+            {...{ input, query, setQuery, history, recent, likes }}
+            tracks={tracks}
             onAdd={add}
             onPlay={start}
             onSearch={(q) => {
               setQuery(q);
-              const id = yt && videoId(q);
+              const id = videoId(q);
               if (id) {
-                pause();
-                watch(id);
+                submit("");
+                openVideo(id);
                 return;
               }
               if (q && !/^https?:/i.test(q))
@@ -371,7 +367,7 @@ function App() {
               document.querySelector("main").scrollTop = 0;
               submit(q);
               filter("All");
-              go(yt ? "YouTube" : "Search");
+              go("Search");
               reload(retry + 1);
             }}
           />
@@ -482,6 +478,21 @@ function App() {
                 </a>
               </div>
             )}
+            {page === "Search" && term && musicVideos.length > 0 && (
+              <section className="music-results">
+                <h3>Music on YouTube</h3>
+                <div>
+                  {musicVideos.map((t) => (
+                    <button key={t.id} onClick={() => openVideo(t.id)}>
+                      <img src={t.image} alt="" />
+                      <strong>{t.title}</strong>
+                      <span>{t.artist}</span>
+                    </button>
+                  ))}
+                </div>
+                <h3>Songs</h3>
+              </section>
+            )}
             {list && (
               <button
                 onClick={() => {
@@ -496,7 +507,7 @@ function App() {
             )}
             {!rows.length && (
               <p>
-                {home || yt || page === "Search"
+                {home || page === "Search"
                   ? status
                   : "Nothing here yet. Explore music on Home."}
                 {status.startsWith("Could") && home && (
@@ -522,50 +533,43 @@ function App() {
                     <span>{t.artist}</span>
                   </div>
                 </button>
-                {yt ? (
-                  <span>YouTube</span>
-                ) : (
-                  <>
-                    {android && (t.downloadable || offline(t)) && (
-                      <button
-                        title={offline(t) ? "Remove download" : "Save offline"}
-                        disabled={pending.includes(t.id)}
-                        onClick={() => download(t)}
-                      >
-                        {pending.includes(t.id) ? (
-                          <LoaderCircle className="spin" />
-                        ) : offline(t) ? (
-                          <CircleCheck className="accent" />
-                        ) : (
-                          <Download />
-                        )}
-                      </button>
+
+                {android && (t.downloadable || offline(t)) && (
+                  <button
+                    title={offline(t) ? "Remove download" : "Save offline"}
+                    disabled={pending.includes(t.id)}
+                    onClick={() => download(t)}
+                  >
+                    {pending.includes(t.id) ? (
+                      <LoaderCircle className="spin" />
+                    ) : offline(t) ? (
+                      <CircleCheck className="accent" />
+                    ) : (
+                      <Download />
                     )}
-                    {heart(t)}
-                    <button
-                      title={list ? "Remove from playlist" : "Add to playlist"}
-                      onClick={() =>
-                        list
-                          ? save(
-                              lists.map((l) =>
-                                l === list
-                                  ? {
-                                      ...l,
-                                      songs: l.songs.filter(
-                                        (s) => s.id !== t.id,
-                                      ),
-                                    }
-                                  : l,
-                              ),
-                            )
-                          : add(t)
-                      }
-                    >
-                      {list ? <X /> : <Plus />}
-                    </button>
-                    <span>{time(t.duration)}</span>
-                  </>
+                  </button>
                 )}
+                {heart(t)}
+                <button
+                  title={list ? "Remove from playlist" : "Add to playlist"}
+                  onClick={() =>
+                    list
+                      ? save(
+                          lists.map((l) =>
+                            l === list
+                              ? {
+                                  ...l,
+                                  songs: l.songs.filter((s) => s.id !== t.id),
+                                }
+                              : l,
+                          ),
+                        )
+                      : add(t)
+                  }
+                >
+                  {list ? <X /> : <Plus />}
+                </button>
+                <span>{time(t.duration)}</span>
               </div>
             ))}
           </>

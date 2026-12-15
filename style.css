@@ -651,3 +651,26 @@ header {
     transform: rotate(360deg);
   }
 }
+.music-results > div {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 10px;
+}
+.music-results button {
+  display: block;
+  flex: 0 0 194px;
+  text-align: left;
+  color: inherit;
+  padding: 0;
+}
+.music-results img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16/9;
+  margin-bottom: 7px;
+}
+.music-results h3 {
+  font-size: 17px;
+}

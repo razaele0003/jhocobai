@@ -27,7 +27,6 @@ export default function Discover({
   input,
   query,
   setQuery,
-  yt,
   history,
   tracks,
   recent,
@@ -43,7 +42,7 @@ export default function Discover({
   const q = query.trim().toLowerCase();
   const matches = (s) => s.toLowerCase().includes(q);
   useEffect(() => {
-    if (!open || yt || q.length < 2 || /^https?:/.test(q)) return;
+    if (!open || q.length < 2 || /^https?:/.test(q)) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -57,7 +56,7 @@ export default function Discover({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [q, open, yt]);
+  }, [q, open]);
   useEffect(() => {
     if (!open) return;
     const outside = (e) => {
@@ -67,7 +66,7 @@ export default function Discover({
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
   const remote = results?.q === q ? results.items : [];
-  const pool = yt ? [] : [...remote, ...recent, ...likes, ...tracks];
+  const pool = [...remote, ...recent, ...likes, ...tracks];
   const songs = [
     ...new Map(
       pool
@@ -135,7 +134,7 @@ export default function Discover({
       onClick: () => choose(i),
     };
   }
-  const visible = open && !(yt && /^https?:/.test(q));
+  const visible = open && !/^https?:/.test(q);
   return (
     <form
       ref={form}
@@ -160,9 +159,7 @@ export default function Discover({
           visible && index >= 0 ? "pick-" + index : undefined
         }
         autoComplete="off"
-        placeholder={
-          yt ? "YouTube title or video link" : "Search songs and artists"
-        }
+        placeholder={"Search songs and artists"}
         value={query}
         onFocus={() => {
           show(true);
@@ -246,7 +243,7 @@ export default function Discover({
               </button>
             </div>
           ))}
-          {!yt && q.length >= 2 && results?.q !== q && !/^https?:/.test(q) && (
+          {q.length >= 2 && results?.q !== q && !/^https?:/.test(q) && (
             <div className="hint">Finding songs…</div>
           )}
         </div>

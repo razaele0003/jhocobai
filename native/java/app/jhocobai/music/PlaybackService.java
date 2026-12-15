@@ -3,10 +3,17 @@ package app.jhocobai.music;
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Bundle;
 import androidx.media3.common.*;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
+import androidx.media3.session.CommandButton;
+import androidx.media3.session.SessionCommand;
+import androidx.media3.session.SessionResult;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
+import java.util.Collections;
 import java.io.File;
 import java.util.ArrayList;
 import org.json.JSONArray;
@@ -33,7 +40,24 @@ public class PlaybackService extends MediaSessionService {
         player.setRepeatMode(Player.REPEAT_MODE_ALL);
         PendingIntent launch = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        session = new MediaSession.Builder(this, player).setSessionActivity(launch).build();
+        SessionCommand stop = new SessionCommand("app.jhocobai.music.STOP", Bundle.EMPTY);
+        CommandButton stopButton = new CommandButton.Builder(CommandButton.ICON_STOP)
+            .setDisplayName("Stop").setSessionCommand(stop).build();
+        session = new MediaSession.Builder(this, player).setSessionActivity(launch)
+            .setCustomLayout(Collections.singletonList(stopButton))
+            .setCallback(new MediaSession.Callback() {
+                @Override public MediaSession.ConnectionResult onConnect(MediaSession s, MediaSession.ControllerInfo c) {
+                    return new MediaSession.ConnectionResult.AcceptedResultBuilder(s)
+                        .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                            .buildUpon().add(stop).build()).build();
+                }
+                @Override public ListenableFuture<SessionResult> onCustomCommand(MediaSession s,
+                        MediaSession.ControllerInfo c, SessionCommand request, Bundle args) {
+                    if (!stop.equals(request)) return MediaSession.Callback.super.onCustomCommand(s,c,request,args);
+                    command("stop");
+                    return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+                }
+            }).build();
         player.addListener(new Player.Listener() {
             @Override public void onMediaItemTransition(MediaItem item, int reason) {
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) retried = false;

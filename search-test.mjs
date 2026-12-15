@@ -46,11 +46,11 @@ try {
   await input.click();
   await p.locator(".pick [role=option]").first().click();
   assert.equal(await p.locator(".suggestions").count(), 0);
-  await p.locator("nav").getByText("YouTube").click();
+  await p.locator("nav").getByText("Search").click();
   await input.fill("pan");
   await p.getByRole("option", { name: "Panata", exact: true }).waitFor();
   await input.press("Escape");
-  assert.equal(ytCalls, 0);
+  assert.equal(ytCalls, 1);
   console.log(
     "Recommendations, live tracks, keyboard, playlist, playback selection and YouTube suggestions passed",
   );
