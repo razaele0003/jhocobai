@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   House,
@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import "./style.css";
-const api = "https://api.audius.co/v1/tracks/";
+import { catalog, primary, mirror } from "./catalog.js";
 const time = (n) =>
   Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
 function saved(key, initial) {
@@ -110,30 +110,16 @@ function App() {
         return message(
           "Paste a YouTube link to play. Keyword search needs a connected server.",
         );
-      const url = yt
-        ? origin + "/api/youtube?q=" + encodeURIComponent(term)
-        : api +
-          (term
-            ? "search?query=" + encodeURIComponent(term)
-            : "trending?time=week" +
-              (genre === "All" ? "" : "&genre=" + encodeURIComponent(genre))) +
-          "&limit=30&app_name=Jhocobai";
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok || !res.headers.get("content-type")?.includes("json"))
-        throw Error();
-      const data = await res.json();
-      const songs = yt
-        ? data
-        : data.data
-            .filter((t) => t.is_streamable && !t.is_stream_gated)
-            .map((t) => ({
-              id: t.id,
-              title: t.title,
-              artist: t.user.name,
-              image: t.artwork?.["480x480"],
-              duration: t.duration,
-              path: t.permalink,
-            }));
+      let songs;
+      if (yt) {
+        const res = await fetch(
+          origin + "/api/youtube?q=" + encodeURIComponent(term),
+          { signal: controller.signal },
+        );
+        if (!res.ok) throw Error();
+        songs = await res.json();
+      } else songs = await catalog(term, genre, controller.signal);
+      if (controller.signal.aborted) return;
       setTracks(songs);
       message(songs.length ? "" : "No matches. Try another title.");
     }
@@ -142,7 +128,7 @@ function App() {
         message(
           yt
             ? "YouTube search unavailable. Paste a video link instead."
-            : "Could not load Audius. Check your connection and retry.",
+            : "Could not load music. Check your connection and retry.",
         );
     });
     return () => controller.abort();
@@ -167,14 +153,24 @@ function App() {
     seek(0);
     fail("");
     const a = audio.current;
-    a.src = api + songs[i].id + "/stream?app_name=Jhocobai";
+    const track = songs[i];
+    const path = track.id + "/stream?app_name=Jhocobai";
+    a.src = track.stream || (track.viaMirror ? mirror : primary) + path;
+    a.onerror = () => {
+      if (!track.stream && !a.dataset.retried) {
+        a.dataset.retried = "yes";
+        a.src = (track.viaMirror ? primary : mirror) + path;
+        resume();
+      } else fail("Stream unavailable. Try another track.");
+    };
+    delete a.dataset.retried;
     resume();
   }
   function resume() {
     watch("");
     fail("");
     audio.current.play().catch((e) => {
-      if (e.name !== "AbortError")
+      if (e.name !== "AbortError" && !audio.current.error)
         fail("Stream unavailable. Try another track.");
     });
   }
@@ -238,9 +234,14 @@ function App() {
           {lists.map((l) => nav(l.id, ListMusic, l.name))}
         </section>
         <small>
-          Music by{" "}
-          <a href="https://audius.co" target="_blank">
-            Audius ↗
+          Catalog by{" "}
+          <a
+            href={
+              tracks[0]?.stream ? "https://openverse.org/" : "https://audius.co"
+            }
+            target="_blank"
+          >
+            {tracks[0]?.stream ? "Openverse" : "Audius"} ↗
           </a>
         </small>
       </aside>
@@ -285,7 +286,11 @@ function App() {
                 <Headphones size={16} /> WEEKLY SPOTLIGHT
               </small>
               <h1>Golden Hour</h1>
-              <p>A sunset soundtrack from Audius trending.</p>
+              <p>
+                {tracks[0]?.stream
+                  ? "Free music from Openverse · CC0"
+                  : "A sunset soundtrack from Audius trending."}
+              </p>
               <button
                 className="primary"
                 disabled={!tracks.length}
@@ -314,7 +319,7 @@ function App() {
                 </button>
               ))}
             </div>
-            <h2>Trending now</h2>
+            <h2>{tracks[0]?.stream ? "Openverse picks" : "Trending now"}</h2>
             <div className="cards">
               {tracks.slice(0, 6).map((t, i) => (
                 <button key={t.id} onClick={() => start(i)}>
@@ -326,7 +331,13 @@ function App() {
             </div>
           </>
         )}
-        <h2>{home ? "Top tracks" : list?.name || page}</h2>
+        <h2>
+          {home
+            ? "Top tracks"
+            : page === "Search" && tracks[0]?.stream
+              ? "Openverse · CC0"
+              : list?.name || page}
+        </h2>
         {page === "Library" ? (
           <div className="library">
             {nav("Liked Songs", Heart)}
@@ -451,8 +462,12 @@ function App() {
             <strong>{current?.title || "Jhocobai"}</strong>
             <span>
               {current ? (
-                <a href={"https://audius.co" + current.path} target="_blank">
-                  {current.artist} · Audius ↗
+                <a
+                  href={current.source || "https://audius.co" + current.path}
+                  target="_blank"
+                >
+                  {current.artist} ·{" "}
+                  {current.stream ? "Openverse · CC0" : "Audius"} ↗
                 </a>
               ) : (
                 "Choose a track"

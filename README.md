@@ -36,3 +36,9 @@ Spotify's [Web Playback SDK](https://developer.spotify.com/documentation/web-pla
 [YouTube Search](https://developers.google.com/youtube/v3/docs/search/list) runs on explicit submission. The [default daily search quota](https://developers.google.com/youtube/v3/determine_quota_cost) is 100 calls per project, so 20 people making five distinct searches each could use it up. Direct links skip the search call. The [official embed](https://developers.google.com/youtube/iframe_api_reference) stays visible and is removed when the page is hidden. No audio extraction, background YouTube mode or video caching. See [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies).
 
 Before a wider launch, test Android audio interruptions, screen rotation and video playback on physical devices, review provider terms and publish a privacy notice covering third-party requests to Audius, YouTube and the search server. This project is independent of Spotify.
+
+## Backup music providers
+
+Jhocobai retries unavailable Audius catalogs and individual streams through a second Audius endpoint. If the catalog is unavailable or empty, it searches Openverse for CC0 audio hosted by Freesound. These are alternative recordings, not replacements for a specific unavailable song. Queries may be shared with these providers when fallback occurs. Use `node fallback-test.mjs` after a production build to test playback with one or both Audius endpoints blocked.
+
+The production website is https://jhocobai.vercel.app. Android builds use this origin for YouTube title search. The YouTube key is restricted to YouTube Data API v3 and configured for production only.
