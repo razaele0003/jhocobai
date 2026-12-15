@@ -11,7 +11,7 @@
 
 | Home | Search | Queue |
 | :---: | :---: | :---: |
-| [![Mobile home with genre filters and the Golden Hour mix](docs/previews/mobile-home.png)](docs/previews/mobile-home.png) | [![Search results for chill with like and playlist controls](docs/previews/mobile-search.png)](docs/previews/mobile-search.png) | [![Playback queue with the current track highlighted in purple](docs/previews/mobile-queue.png)](docs/previews/mobile-queue.png) |
+| [![Mobile home with genre filters and the Golden Hour mix](docs/previews/mobile-home.png)](docs/previews/mobile-home.png) | [![Live suggestions with tracks and playlist controls](docs/previews/mobile-search.png)](docs/previews/mobile-search.png) | [![Playback queue with the current track highlighted in purple](docs/previews/mobile-queue.png)](docs/previews/mobile-queue.png) |
 
 The Android app uses the same responsive interface shown here. These previews were captured in a mobile browser. Select any phone screen to view it full size.
 
@@ -31,7 +31,7 @@ To test locally, use Node 22.12+ and run `npm ci`, then `npm run dev`. Use `verc
 
 Start an audio track to use the Android media notification and lock-screen controls. The controls shown depend on the device. To add the home-screen player, long-press an empty space on the home screen, open **Widgets** and place **Jhocobai Player**. Start a queue in the app before using the widget.
 
-Use the download arrow on eligible tracks. The check mark means a local copy is ready. Open **Library ? Downloads** to play saved tracks without a connection. Tap the check mark to remove a copy. Uninstalling removes downloads. Files stay inside the Android app and are limited to 250 MiB each.
+Use the download arrow on eligible tracks. The check mark means a local copy is ready. Open **Library &rarr; Downloads** to play saved tracks without a connection. Tap the check mark to remove a copy. Uninstalling removes downloads. Files stay inside the Android app and are limited to 250 MiB each.
 
 Audius downloads require an artist-enabled, ungated download. Openverse results are limited to CC0 Freesound audio. YouTube music videos use the visible online player and cannot be saved or played in the background.
 
@@ -56,7 +56,7 @@ Spotify's public help describes three important listening flows. This project im
 | [Play Queue](https://support.spotify.com/us/article/play-queue/) | Persistent player, queue view, skip, seek, shuffle and repeat one. | Selecting a list replaces the queue. Manual reordering and remote control are future work. |
 | Discovery | Weekly trending tracks and filters provide a starting mix for new listeners. | No personalized recommendation model. |
 
-Spotify's [Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk/) requires eligible Premium accounts. This app uses [Audius](https://docs.audius.org/) for streamable, ungated tracks and links back to each playing track. Availability, API limits and rights depend on the provider. It does not offer Spotify's catalog or offline downloads.
+Spotify's [Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk/) requires eligible Premium accounts. This app uses [Audius](https://docs.audius.org/) for streamable, ungated tracks and links back to each playing track. Availability, API limits and rights depend on the provider. The app uses the Audius catalog for artist-enabled downloads.
 
 [YouTube Search](https://developers.google.com/youtube/v3/docs/search/list) runs on explicit submission. The [default daily search quota](https://developers.google.com/youtube/v3/determine_quota_cost) is 100 calls per project, so 20 people making five distinct searches each could use it up. Direct links skip the search call. The [official embed](https://developers.google.com/youtube/iframe_api_reference) stays visible and is removed when the page is hidden. No audio extraction, background YouTube mode or video caching. See [YouTube developer policies](https://developers.google.com/youtube/terms/developer-policies).
 
