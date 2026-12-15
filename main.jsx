@@ -16,13 +16,13 @@ import {
   MonitorPlay,
   X,
   Clock3,
-  Radio,
   Repeat,
   Shuffle,
   Headphones,
 } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import "./style.css";
+import Discover from "./Discover.jsx";
 import { catalog, primary, mirror } from "./catalog.js";
 const time = (n) =>
   Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
@@ -77,6 +77,8 @@ function App() {
     [video, watch] = useState(""),
     [error, fail] = useState(""),
     [retry, reload] = useState(0);
+  const input = useRef();
+  const [history, remember] = saved("search-history", []);
   const audio = useRef(),
     current = queue[index],
     yt = page === "YouTube",
@@ -91,6 +93,7 @@ function App() {
     like(liked(t) ? likes.filter((x) => x.id !== t.id) : [t, ...likes]);
   function navigate(p) {
     go(p);
+    if (p === "Search") requestAnimationFrame(() => input.current?.focus());
     watch("");
     setQuery("");
     submit("");
@@ -248,36 +251,31 @@ function App() {
       </aside>
       <main>
         <header>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const q = query.trim();
+          <Discover
+            {...{ input, query, setQuery, yt, history, recent, likes }}
+            tracks={yt ? [] : tracks}
+            onAdd={add}
+            onPlay={start}
+            onSearch={(q) => {
+              setQuery(q);
               const id = yt && videoId(q);
               if (id) {
                 audio.current.pause();
                 watch(id);
                 return;
               }
+              if (q && !/^https?:/i.test(q))
+                remember(
+                  [q, ...history.filter((item) => item !== q)].slice(0, 8),
+                );
               watch("");
               document.querySelector("main").scrollTop = 0;
               submit(q);
+              filter("All");
               go(yt ? "YouTube" : "Search");
               reload(retry + 1);
             }}
-          >
-            <Search />
-            <input
-              aria-label="Search"
-              placeholder={
-                yt ? "YouTube title or video link" : "Search songs and artists"
-              }
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <button title="Search">
-              <Radio />
-            </button>
-          </form>
+          />
           {!Capacitor.isNativePlatform() && (
             <a
               className="apk-download"
@@ -289,7 +287,7 @@ function App() {
               <span>Download APK</span>
             </a>
           )}
-          <img src="/icon.svg" alt="Jhocobai" />
+          <img src="/jhoco.svg" alt="Jhoco in rainbow sunglasses" />
         </header>
         {home && (
           <>
@@ -348,7 +346,8 @@ function App() {
             ? "Top tracks"
             : page === "Search" && tracks[0]?.stream
               ? "Openverse · CC0"
-              : list?.name || page}
+              : list?.name ||
+                (page === "Search" && !term ? "Recommended for you" : page)}
         </h2>
         {page === "Library" ? (
           <div className="library">

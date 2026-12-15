@@ -348,6 +348,7 @@ input[type="range"] {
   flex: none;
 }
 .modal {
+  z-index: 5;
   position: fixed;
   inset: 0;
   background: #000a;
@@ -533,4 +534,112 @@ form input::placeholder {
 }
 .chips button.chosen:hover {
   background: #d6c1ff;
+}
+header {
+  position: relative;
+  z-index: 2;
+}
+.discover {
+  position: relative;
+  gap: 6px;
+}
+.discover > button {
+  padding: 6px;
+}
+.discover > button svg {
+  width: 18px;
+}
+.suggestions {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  background: #25242c;
+  padding: 6px;
+  border-radius: 14px;
+  box-shadow: 0 14px 38px #0009;
+  max-height: min(472px, calc(100dvh - 200px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: white;
+  border: 1px solid #ffffff14;
+}
+.suggestions button {
+  width: 100%;
+  color: #eeeaf9;
+  text-align: left;
+  padding: 10px 13px;
+}
+.suggestions button[aria-selected="true"] {
+  background: #c3a5ff26;
+  color: var(--purple);
+}
+.suggestions svg {
+  color: #bab5c8;
+  width: 18px;
+}
+.suggestions strong {
+  font-weight: 600;
+}
+.suggestions > button strong {
+  font-weight: 500;
+  color: #d3cfdd;
+}
+.suggestions mark {
+  color: white;
+  font-weight: 700;
+  background: transparent;
+}
+.suggestions .hint {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--purple);
+}
+.hint small {
+  font-weight: 400;
+  color: #bcb7ca;
+}
+.pick {
+  display: flex;
+  align-items: center;
+}
+.pick > button:first-child {
+  flex: 1;
+  padding: 7px 12px;
+}
+.pick > button:last-child {
+  width: auto;
+}
+.pick img {
+  width: 42px;
+  height: 42px;
+  flex: none;
+}
+.pick button div {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .discover {
+    position: static;
+    padding-left: 10px;
+    gap: 1px;
+  }
+  .suggestions {
+    top: calc(100% - 6px);
+    max-height: min(440px, calc(100dvh - 222px));
+  }
+  .hint small {
+    display: none;
+  }
+  .discover:focus-within + .apk-download {
+    display: none;
+  }
+  .discover:focus-within {
+    width: 100%;
+  }
 }
