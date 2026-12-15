@@ -50,13 +50,33 @@ final class Artwork {
         return new File(ctx.getFilesDir(),OfflineStore.file(ctx,id).getName()+".jpg");
     }
 
+    static void remove(Context ctx, String id) {
+        File legacy = saved(ctx,id);
+        legacy.delete();
+        File[] covers = ctx.getFilesDir().listFiles((dir,name) ->
+            name.startsWith(legacy.getName()+".") && name.endsWith(".jpg"));
+        if (covers != null) for (File cover : covers) cover.delete();
+    }
+
     private static File resolve(Context ctx, JSONObject track) throws Exception {
         String id=track.getString("id");
-        File pinned=saved(ctx,id);
-        if(pinned.isFile()) return pinned;
         String url=track.optString("image","");
-        String cid=Uri.parse(url).getPath();
+        String cid=url.contains("/content/") ? Uri.parse(url).getPath() : url;
         String suffix=UUID.nameUUIDFromBytes((id+"|"+cid).getBytes("UTF-8")).toString();
+        // Use a different WebView URI when the same upload gets new artwork.
+        File legacy=saved(ctx,id);
+        File pinned=new File(legacy.getPath()+"."+suffix+".jpg");
+        if(pinned.isFile()) return pinned;
+        try {
+            return resolveVersion(ctx,track,id,url,suffix,pinned);
+        } catch (Exception failure) {
+            if(legacy.isFile()) return legacy;
+            throw failure;
+        }
+    }
+
+    private static File resolveVersion(Context ctx, JSONObject track, String id, String url,
+                                       String suffix, File pinned) throws Exception {
         File dir=new File(ctx.getCacheDir(),"covers");
         if(!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) return null;
         File file=new File(dir,suffix+".jpg");
@@ -88,6 +108,7 @@ final class Artwork {
         }
         if(OfflineStore.file(ctx,id).isFile()) {
             write(pinned,readFile(file));
+            saved(ctx,id).delete();
             return pinned;
         }
         return file;

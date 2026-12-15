@@ -125,7 +125,13 @@ public class PlaybackService extends MediaSessionService {
         String id = song.getString("id");
         File local = OfflineStore.file(this,id);
         Uri uri;
-        if (local.isFile()) uri = Uri.fromFile(local);
+        if (id.startsWith("jamendo:")) {
+            uri = Uri.parse(song.getString("stream"));
+            if (!"https".equals(uri.getScheme()) || uri.getHost() == null ||
+                !uri.getHost().endsWith(".jamendo.com") || !id.substring(8).equals(uri.getQueryParameter("trackid")))
+                throw new IllegalArgumentException("Invalid Jamendo stream");
+        }
+        else if (local.isFile()) uri = Uri.fromFile(local);
         else if (id.startsWith("openverse:") || id.startsWith("archive:")) uri = Uri.parse(OfflineStore.freeUrl(song));
         else {
             String host = song.optBoolean("viaMirror") ^ alternate ? "discoveryprovider.audius.co" : "api.audius.co";

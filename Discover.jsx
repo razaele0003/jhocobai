@@ -7,7 +7,7 @@ import React, {
   useImperativeHandle,
 } from "react";
 import { Search, X, Plus, ArrowRight, Clock3 } from "lucide-react";
-import { catalog } from "./catalog.js";
+import { catalog, downloadUrl } from "./catalog.js";
 
 const ideas = [
   "OPM",
@@ -31,6 +31,7 @@ const ideas = [
 const unique = (values) => [...new Set(values.filter(Boolean))];
 
 export default function Discover({
+  downloadsOnly,
   searchRef,
   lists,
   downloads,
@@ -68,9 +69,9 @@ export default function Discover({
   const lastRequest = useRef(-Infinity);
   const library = useMemo(
     () => [
+      ...tracks,
       ...recent,
       ...likes,
-      ...tracks,
       ...downloads,
       ...lists.flatMap((list) => list.songs),
       ...localCatalog,
@@ -85,7 +86,13 @@ export default function Discover({
     async function fetchMatches() {
       lastRequest.current = performance.now();
       try {
-        const items = await catalog(q, "All", controller.signal, 8);
+        const items = await catalog(
+          q,
+          "All",
+          controller.signal,
+          8,
+          downloadsOnly,
+        );
         if (controller.signal.aborted) return;
         setCache((old) => {
           const next = new Map(old);
@@ -124,7 +131,7 @@ export default function Discover({
       : [];
     const found = new Map();
     for (const t of [...exact, ...library, ...prior]) {
-      if (!t || found.has(t.id)) continue;
+      if (!t || (downloadsOnly && !downloadUrl(t)) || found.has(t.id)) continue;
       if (
         !q ||
         exact.includes(t) ||

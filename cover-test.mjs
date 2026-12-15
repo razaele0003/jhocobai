@@ -44,6 +44,7 @@ try {
   const requests = [];
   let release;
   const held = new Promise((resolve) => (release = resolve));
+  await p.route("**/api/jamendo?*", (r) => r.fulfill({ status: 503 }));
   await p.route("https://api.audius.co/**", (r) =>
     r.request().url().includes("/stream")
       ? r.abort()

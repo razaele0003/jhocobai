@@ -91,14 +91,14 @@ public class MusicPlugin extends Plugin {
                 if ("remove".equals(action)) {
                     File file=OfflineStore.file(ctx,call.getString("id"));
                     if(file.exists()&&!file.delete()) throw new java.io.IOException();
-                    Artwork.saved(ctx,call.getString("id")).delete();
+                    Artwork.remove(ctx,call.getString("id"));
                 }
                 if ("check".equals(action)) {
                     JSONArray tracks=call.getArray("songs",new JSArray());
                     for(int i=0;i<tracks.length();i++){
                         org.json.JSONObject track=tracks.getJSONObject(i);
                         String id=track.getString("id");
-                        if(OfflineStore.file(ctx,id).isFile()&&!Artwork.saved(ctx,id).exists())
+                        if(OfflineStore.file(ctx,id).isFile())
                             Artwork.request(ctx,track,false,file->{});
                     }
                 }

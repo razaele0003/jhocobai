@@ -35,7 +35,9 @@ To test locally, use Node 22.12+ and run `npm ci`, then `npm run dev`. Use `verc
 
 Start an audio track to use the Android media notification and lock-screen controls. The controls shown depend on the device. To add the home-screen player, long-press an empty space on the home screen, open **Widgets** and place **Jhocobai Player**. Start a queue in the app before using the widget.
 
-Use the download arrow on eligible tracks. The check mark means a local copy is ready. Open **Library &rarr; Downloads** to play saved tracks without a connection. Tap the check mark to remove a copy. Uninstalling removes downloads. Files stay inside the Android app and are limited to 250 MiB each.
+Select **Downloadable** on Home or Search to limit discovery, recommendations and suggestions to tracks marked for download. The setting stays on this device. **All music** restores streaming results. Your existing library and queue are preserved. On the web the arrow opens the provider?s file, which some browsers play directly. Use the browser?s save option in that case.
+
+On Android, use the download arrow on eligible tracks. The check mark means a local copy is ready. Open **Library &rarr; Downloads** to play saved tracks without a connection. Tap the check mark to remove a copy. Uninstalling removes downloads. Files stay inside the Android app and are limited to 250 MiB each.
 
 Audius downloads require an artist-enabled, ungated download. Openverse results are limited to CC0 Freesound audio. Internet Archive results are filtered for CC0 MP3s. When Android reports no connection, Home queues only your downloads. YouTube music videos use the visible online player and cannot be saved or played in the background.
 
@@ -72,7 +74,7 @@ The player uses fresh stream links returned by [Audius](https://docs.audius.org/
 
 If both catalog endpoints fail or return no playable items, [Openverse](https://docs.openverse.org/api/reference/authentication_and_throttling.html) searches CC0 Freesound audio. Full searches can then fall back to [Internet Archive](https://archive.org/developers/md-read.html) using selected collections and items marked CC0. A backup can return different recordings. It cannot guarantee a particular song. Music providers receive the query when used. No service is assumed to have unlimited quota.
 
-[SoundCloud](https://developers.soundcloud.com/docs/api/rate-limits) publishes separate default limits for search and playback. Its [terms](https://developers.soundcloud.com/docs/api/terms-of-use) rule out offline listening. [Jamendo](https://devportal.jamendo.com/api_terms_of_use) restricts free use to noncommercial projects and prohibits offline access. Neither is wired into this release.
+[SoundCloud](https://developers.soundcloud.com/docs/api/rate-limits) publishes separate default limits for search and playback. Its [terms](https://developers.soundcloud.com/docs/api/terms-of-use) rule out offline listening. [Jamendo](https://devportal.jamendo.com/api_terms_of_use) restricts free use to noncommercial projects and prohibits offline access. Set `JAMENDO_CLIENT_ID` in Vercel and redeploy to enable Jamendo as the first streaming source for **All music**. Use a registered [developer app](https://devportal.jamendo.com/) and confirm your use meets Jamendo?s terms. With no ID, no matches or a provider error, the player tries Audius. Jamendo playback requires connectivity and links back to the artist?s track. Jhocobai never saves Jamendo audio offline. SoundCloud is not integrated.
 
 After building, run node personal-test.mjs for local rankings and persistence, node suggestion-test.mjs for cached suggestions, node fallback-test.mjs for provider outages, and node android-ui-test.mjs for the simulated Android bridge with the network blocked. A physical device is still needed to test native media playback and controls.
 

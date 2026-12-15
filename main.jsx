@@ -25,7 +25,13 @@ import Cover, { music } from "./Cover.jsx";
 import { Capacitor } from "@capacitor/core";
 import "./style.css";
 import Discover from "./Discover.jsx";
-import { catalog, directLink, streamRoutes, provider } from "./catalog.js";
+import {
+  catalog,
+  downloadUrl,
+  directLink,
+  streamRoutes,
+  provider,
+} from "./catalog.js";
 import { readShelf, updateShelf, recommendations } from "./personal.js";
 const android = Capacitor.getPlatform() === "android";
 
@@ -60,13 +66,18 @@ function videoId(q) {
   }
 }
 function App() {
+  const [downloadsOnly, setDownloadsOnly] = saved("downloads-only", false);
   const [shelf, setShelf] = useState(readShelf);
   const cachedHome = shelf.find((entry) => !entry.key)?.songs;
   const [page, go] = useState("Home"),
-    [tracks, setTracks] = useState(cachedHome || []),
+    [results, setTracks] = useState(cachedHome || []),
     [term, submit] = useState(""),
     [genre, filter] = useState("All"),
     [status, message] = useState("Loading music…");
+  const tracks = useMemo(
+    () => (downloadsOnly ? results.filter(downloadUrl) : results),
+    [results, downloadsOnly],
+  );
   const [likes, like] = saved("likes", []),
     [lists, save] = saved("playlists", []),
     [recent, log] = saved("recent", []);
@@ -110,9 +121,19 @@ function App() {
             lists,
             downloads,
             trending: tracks,
-          })
+          }).filter((t) => !downloadsOnly || downloadUrl(t))
         : [],
-    [personalized, shelf, history, likes, recent, lists, downloads, tracks],
+    [
+      downloadsOnly,
+      personalized,
+      shelf,
+      history,
+      likes,
+      recent,
+      lists,
+      downloads,
+      tracks,
+    ],
   );
   const mixTracks = offlineHome ? downloads : picks.length ? picks : tracks;
   const localCatalog = useMemo(
@@ -243,10 +264,41 @@ function App() {
     setTracks(cached || []);
     message("Loading music…");
     async function load() {
-      const songs = await catalog(term, genre, controller.signal);
+      const songs = await catalog(
+        term,
+        genre,
+        controller.signal,
+        30,
+        downloadsOnly,
+      );
       if (controller.signal.aborted) return;
       setTracks(songs);
-      if (genre === "All" && songs.length)
+      if (songs.length) {
+        const fresh = new Map(
+          songs.filter((t) => t.image).map((t) => [t.id, t]),
+        );
+        const refresh = (old) =>
+          old.map((t) => {
+            const next = fresh.get(t.id);
+            if (
+              !next ||
+              next.image.split("/content/").pop() ===
+                t.image?.split("/content/").pop()
+            )
+              return t;
+            return {
+              ...t,
+              image: next.image,
+              artworkBackups: next.artworkBackups,
+            };
+          });
+        setDownloads(refresh);
+        like(refresh);
+        log(refresh);
+        save((old) => old.map((l) => ({ ...l, songs: refresh(l.songs) })));
+        setQueue(refresh);
+      }
+      if (!downloadsOnly && genre === "All" && songs.length)
         setShelf(updateShelf(shelf, term, songs));
       message(songs.length ? "" : "No matches. Try another title.");
     }
@@ -255,7 +307,7 @@ function App() {
         message("Could not load music. Check your connection and retry.");
     });
     return () => controller.abort();
-  }, [term, genre, page, retry, offlineHome]);
+  }, [term, genre, page, retry, offlineHome, downloadsOnly]);
   useEffect(() => {
     const hide = () => {
       if (document.hidden) watch("");
@@ -265,7 +317,7 @@ function App() {
   }, []);
   useEffect(() => {
     setVideos([]);
-    if (page !== "Search" || !term) return;
+    if (downloadsOnly || page !== "Search" || !term) return;
     const origin = import.meta.env.VITE_API_ORIGIN || "";
     if (android && !origin) return;
     const controller = new AbortController();
@@ -278,7 +330,7 @@ function App() {
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [term, page, retry]);
+  }, [term, page, retry, downloadsOnly]);
   function openVideo(id) {
     pause();
     go("Search");
@@ -420,13 +472,15 @@ function App() {
       <main>
         <header>
           <Discover
+            key={String(downloadsOnly)}
+            downloadsOnly={downloadsOnly}
             {...{ history, recent, likes, lists, downloads, localCatalog }}
             searchRef={input}
             tracks={tracks}
             onAdd={add}
             onPlay={start}
             onSearch={(q) => {
-              const id = videoId(q);
+              const id = !downloadsOnly && videoId(q);
               if (id) {
                 submit("");
                 openVideo(id);
@@ -457,6 +511,23 @@ function App() {
           )}
           <img src="/jhoco.svg" alt="Jhoco in rainbow sunglasses" />
         </header>
+        {(home || page === "Search") && !offlineHome && (
+          <div className="chips catalog-mode">
+            {[false, true].map((value) => (
+              <button
+                key={String(value)}
+                aria-pressed={value === downloadsOnly}
+                className={value === downloadsOnly ? "chosen" : ""}
+                onClick={() => {
+                  watch("");
+                  setDownloadsOnly(value);
+                }}
+              >
+                {value ? "Downloadable" : "All music"}
+              </button>
+            ))}
+          </div>
+        )}
         {home && (
           <>
             <article>
@@ -480,9 +551,11 @@ function App() {
                   ? "Music saved on this device."
                   : picks.length
                     ? "Inspired by your searches, listens and saved music."
-                    : tracks[0]?.stream
-                      ? "Free music from " + provider(tracks[0]) + " · CC0"
-                      : "A sunset soundtrack from Audius trending."}
+                    : provider(tracks[0]) === "Jamendo"
+                      ? "Stream independent music from Jamendo."
+                      : tracks[0]?.stream
+                        ? "Free music from " + provider(tracks[0]) + " · CC0"
+                        : "A sunset soundtrack from Audius trending."}
               </p>
               <button
                 className="primary"
@@ -545,7 +618,8 @@ function App() {
               ? "Saved songs"
               : "Top tracks"
             : page === "Search" && tracks[0]?.stream
-              ? provider(tracks[0]) + " · CC0"
+              ? provider(tracks[0]) +
+                (provider(tracks[0]) === "Jamendo" ? "" : " · CC0")
               : list?.name ||
                 (page === "Search" && !term ? "Recommended for you" : page)}
         </h2>
@@ -583,21 +657,24 @@ function App() {
                 </a>
               </div>
             )}
-            {page === "Search" && term && musicVideos.length > 0 && (
-              <section className="music-results">
-                <h3>Music on YouTube</h3>
-                <div>
-                  {musicVideos.map((t) => (
-                    <button key={t.id} onClick={() => openVideo(t.id)}>
-                      <img src={t.image} alt="" />
-                      <strong>{t.title}</strong>
-                      <span>{t.artist}</span>
-                    </button>
-                  ))}
-                </div>
-                <h3>Songs</h3>
-              </section>
-            )}
+            {!downloadsOnly &&
+              page === "Search" &&
+              term &&
+              musicVideos.length > 0 && (
+                <section className="music-results">
+                  <h3>Music on YouTube</h3>
+                  <div>
+                    {musicVideos.map((t) => (
+                      <button key={t.id} onClick={() => openVideo(t.id)}>
+                        <img src={t.image} alt="" />
+                        <strong>{t.title}</strong>
+                        <span>{t.artist}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <h3>Songs</h3>
+                </section>
+              )}
             {list && (
               <button
                 onClick={() => {
@@ -639,11 +716,27 @@ function App() {
                     <strong className={current?.id === t.id ? "accent" : ""}>
                       {t.title}
                     </strong>
-                    <span>{t.artist}</span>
+                    <span>
+                      {t.artist}
+                      {provider(t) === "Jamendo" ? " · Jamendo" : ""}
+                    </span>
                   </div>
                 </button>
 
-                {android && (t.downloadable || offline(t)) && (
+                {!android && downloadUrl(t) && (
+                  <a
+                    className="track-download"
+                    href={downloadUrl(t)}
+                    download
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Download song"
+                    aria-label={"Download " + t.title}
+                  >
+                    <Download />
+                  </a>
+                )}
+                {android && (downloadUrl(t) || offline(t)) && (
                   <button
                     title={offline(t) ? "Remove download" : "Save offline"}
                     disabled={pending.includes(t.id)}
@@ -712,7 +805,10 @@ function App() {
                   target="_blank"
                 >
                   {current.artist} · {provider(current)}
-                  {current.stream ? " · CC0" : ""} ↗
+                  {current.stream && provider(current) !== "Jamendo"
+                    ? " · CC0"
+                    : ""}{" "}
+                  ↗
                 </a>
               ) : (
                 "Choose a track"

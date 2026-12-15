@@ -674,3 +674,14 @@ header {
 .music-results h3 {
   font-size: 17px;
 }
+.catalog-mode {
+  margin: 0 0 16px;
+}
+.track-download {
+  display: flex;
+  padding: 8px;
+  color: #b7b4c3;
+}
+.track-download:hover {
+  color: var(--purple);
+}

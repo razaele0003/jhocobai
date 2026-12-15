@@ -50,8 +50,60 @@ export function artworkSources(art) {
   ];
 }
 
-export async function catalog(query, genre, signal, limit = 30) {
-  const params = new URLSearchParams({ limit, app_name: "Jhocobai" });
+let jamendoDisabled = false;
+export function downloadUrl(track) {
+  if (track.downloadable !== true || track.id.startsWith("jamendo:"))
+    return null;
+  if (/^[a-zA-Z0-9_-]+$/.test(track.id))
+    return primary + track.id + "/download?app_name=Jhocobai";
+  if (
+    track.id.startsWith("archive:") &&
+    track.stream?.startsWith("https://archive.org/download/")
+  )
+    return track.stream;
+  if (
+    track.id.startsWith("openverse:") &&
+    track.stream?.startsWith("https://cdn.freesound.org/previews/")
+  )
+    return track.stream;
+  return null;
+}
+export async function catalog(
+  query,
+  genre,
+  signal,
+  limit = 30,
+  downloadsOnly = false,
+) {
+  if (!downloadsOnly && !jamendoDisabled) {
+    const params = new URLSearchParams({ q: query, genre, limit });
+    try {
+      const response = await fetch(
+        (import.meta.env?.VITE_API_ORIGIN || "") + "/api/jamendo?" + params,
+        {
+          signal: AbortSignal.any([
+            signal,
+            AbortSignal.timeout(limit < 10 ? 1000 : 2500),
+          ]),
+        },
+      );
+      if (
+        response.status === 503 ||
+        response.headers.get("content-type")?.includes("text/html")
+      )
+        jamendoDisabled = true;
+      else if (response.ok) {
+        const songs = await response.json();
+        if (Array.isArray(songs) && songs.length) return songs;
+      }
+    } catch {
+      signal.throwIfAborted();
+    }
+  }
+  const params = new URLSearchParams({
+    limit: downloadsOnly ? 100 : limit,
+    app_name: "Jhocobai",
+  });
   if (query) params.set("query", query);
   else {
     params.set("time", "week");
@@ -83,7 +135,10 @@ export async function catalog(query, genre, signal, limit = 30) {
         path: t.permalink,
         viaMirror: base === mirror,
       }));
-      if (songs.length) return songs;
+      const eligible = downloadsOnly
+        ? songs.filter(downloadUrl).slice(0, limit)
+        : songs;
+      if (eligible.length) return eligible;
       empty = true;
       break;
     } catch {
@@ -209,6 +264,7 @@ async function archiveTracks(query, signal) {
 }
 
 export function provider(t) {
+  if (t?.id?.startsWith("jamendo:")) return "Jamendo";
   if (t?.id?.startsWith("archive:")) return "Internet Archive";
   return t?.stream ? "Openverse" : "Audius";
 }

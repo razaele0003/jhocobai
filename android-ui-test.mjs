@@ -52,6 +52,7 @@ try {
       },
     };
   });
+  await p.route("**/api/jamendo?*", (r) => r.fulfill({ status: 503 }));
   await p.route("https://api.audius.co/**", (r) =>
     r.fulfill({
       json: {
@@ -74,6 +75,14 @@ try {
   );
   await p.goto("http://127.0.0.1:4186");
   assert.equal(await p.locator("nav").getByText("YouTube").count(), 0);
+  await p.locator(".song").nth(1).waitFor();
+  await p.getByText("Downloadable", { exact: true }).click();
+  await p.locator(".song").nth(1).waitFor({ state: "detached" });
+  await p.reload();
+  await p.locator('[title="Save offline"]').waitFor();
+  assert.equal(await p.locator(".song").count(), 1);
+  await p.getByText("All music", { exact: true }).click();
+  await p.locator(".song").nth(1).waitFor();
   await p.locator('[title="Save offline"]').click();
   await p.locator('[title="Remove download"]').waitFor();
   assert.equal(await p.locator('[title="Save offline"]').count(), 0);
