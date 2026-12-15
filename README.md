@@ -1,8 +1,23 @@
-﻿# Jhocobai
+<p align="center"><img src="public/icon.svg" width="80" alt="Jhocobai sunglasses icon"></p>
+<h1 align="center">Jhocobai</h1>
+<p align="center">Discover music, build playlists and keep listening as you browse.</p>
+<p align="center"><a href="https://jhocobai.vercel.app/"><strong>Open the web player</strong></a> &middot; <a href="#android-testing">Get the Android test build</a> &middot; <a href="#deploy-to-vercel">Deploy your own</a></p>
 
-<img src="public/icon.svg" width="88" alt="Jhocobai sunglasses icon">
+## Web player
 
-A React and Vite music player for the web and Android. The home mix uses current Audius trends. Genre filters change the mix. Select a song to queue the displayed list, or use + to save it in a playlist. Likes, history and playlists live in local storage on each device. Clearing site data or uninstalling the APK removes them.
+[![Jhocobai desktop home with Golden Hour, trending tracks, library sidebar and playback controls](docs/previews/desktop-web.png)](https://jhocobai.vercel.app/)
+
+## Mobile app
+
+| Home | Search | Queue |
+| :---: | :---: | :---: |
+| [![Mobile home with genre filters and the Golden Hour mix](docs/previews/mobile-home.png)](docs/previews/mobile-home.png) | [![Search results for chill with like and playlist controls](docs/previews/mobile-search.png)](docs/previews/mobile-search.png) | [![Playback queue with the current track highlighted in purple](docs/previews/mobile-queue.png)](docs/previews/mobile-queue.png) |
+
+The Android app uses the same responsive interface shown here. These previews were captured in a mobile browser. Select any phone screen to view it full size.
+
+## How it works
+
+The home mix uses current Audius trends. Genre filters change the mix. Select a song to queue the displayed list, or use + to save it in a playlist. Likes, history and playlists live in local storage on each device. Clearing site data or uninstalling the APK removes them.
 
 ## Deploy to Vercel
 
