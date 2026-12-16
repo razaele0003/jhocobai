@@ -15,6 +15,14 @@
 
 The Android app uses the same responsive interface shown here. These previews were captured in a mobile browser. Select any phone screen to view it full size.
 
+## Favorites and MP3 conversion
+
+Tap a star on a song or a YouTube video to keep it in **Library > Favorites** on this device. Existing likes appear there automatically. Video favorites are bookmarks and still require internet access. In Search, a cloud identifies a streaming-only track. If the video search service is unavailable, retry or open the search on YouTube.
+
+**Library > Convert file to MP3** encodes the primary audio track of a local file you have permission to use. Supported formats depend on your browser or Android WebView. Files up to one hour are processed locally. The website downloads an MP3 and the APK saves the audio to Downloads. This feature does not extract audio from YouTube.
+
+The converter loads [Mediabunny and its MP3 encoder](https://github.com/Vanilagy/mediabunny) (MPL 2.0) on demand and uses the [LAME MP3 encoder](https://lame.sourceforge.io/) (LGPL). See [third-party notices](public/audio-licenses.txt) for licenses and source links. Test with Chrome, FFmpeg and ffprobe installed using `npm run build` and `node media-test.mjs`.
+
 ## How it works
 
 Home starts with trending music. After you search, listen, like, add to playlists or download music, **Made for you** ranks songs on this device. It considers artists, genres, recency and matching searches, and gives different artists a turn in the first row. Genre filters still show the selected genre.

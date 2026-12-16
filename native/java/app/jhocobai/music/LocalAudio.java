@@ -24,7 +24,7 @@ final class LocalAudio {
         }
     }
 
-    private static JSONObject store(Context context,InputStream input,String name) throws Exception {
+    static JSONObject store(Context context,InputStream input,String name) throws Exception {
         File temp = File.createTempFile("import-", ".part", context.getNoBackupFilesDir());
         try {
             MessageDigest hash = MessageDigest.getInstance("SHA-256");

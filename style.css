@@ -659,9 +659,9 @@ header {
   scrollbar-width: thin;
   padding-bottom: 10px;
 }
-.music-results button {
+.music-results .play-video {
   display: block;
-  flex: 0 0 194px;
+  width: 100%;
   text-align: left;
   color: inherit;
   padding: 0;
@@ -728,4 +728,87 @@ header {
   display: block;
   margin-top: 5px;
   color: #c6c1d0;
+}
+
+.favorite[aria-pressed="true"] {
+  color: #ffcf61;
+}
+.video-card {
+  flex: 0 0 194px;
+  position: relative;
+  min-width: 0;
+}
+.video-card .play-video strong,
+.video-card .play-video span {
+  padding-right: 36px;
+}
+.video-card .favorite {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 7px;
+}
+.video-status {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.video-status span {
+  white-space: normal;
+}
+.video-status a,
+.video-status button,
+.converter button {
+  color: var(--purple);
+}
+.converter {
+  margin: 10px 0 14px;
+  max-width: 540px;
+}
+.converter p,
+.converter [role="status"] {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #bdb6ce;
+}
+.converter [role="status"] {
+  color: var(--purple);
+  overflow-wrap: anywhere;
+}
+.video {
+  z-index: 1;
+}
+@media (max-width: 760px) {
+  .now .favorite {
+    display: flex;
+    padding: 5px;
+    flex: none;
+  }
+  .now {
+    gap: 4px;
+  }
+  .now div {
+    flex: 1;
+  }
+}
+@media (max-width: 360px) {
+  .now img {
+    display: none;
+  }
+}
+
+.audio-version {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(100%, 680px);
+}
+.audio-version .background-track {
+  flex: 1;
+  min-width: 0;
+}
+.converter a {
+  text-decoration: underline;
 }

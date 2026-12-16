@@ -6,7 +6,8 @@ import {
   Cloud,
   CircleCheck,
   LoaderCircle,
-  Heart,
+  Star,
+  FileMusic,
   Search,
   Library,
   Play,
@@ -95,6 +96,41 @@ function App() {
   const [likes, like] = saved("likes", []),
     [lists, save] = saved("playlists", []),
     [recent, log] = saved("recent", []);
+  const [favoriteVideos, saveVideos] = saved("favorite-videos", []);
+  const [videoState, setVideoState] = useState("");
+  const [videoRetry, retryVideo] = useState(0);
+  const [conversion, setConversion] = useState("");
+  const [converting, setConverting] = useState(false);
+  const picker = useRef(null);
+  async function convertFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || converting) return;
+    setConverting(true);
+    setConversion("Reading audio...");
+    try {
+      const { convert, saveMp3 } = await import("./mp3.js");
+      const blob = await convert(file, (p) =>
+        setConversion("Converting to MP3 " + p + "%"),
+      );
+      setConversion("Saving MP3...");
+      const name = file.name.replace(/\.[^.]+$/, "") || "Converted track";
+      const song = await saveMp3(blob, name, android ? music : null);
+      if (song)
+        setDownloads((old) => [song, ...old.filter((t) => t.id !== song.id)]);
+      setConversion(
+        song ? song.title + " saved in Downloads." : "MP3 download started.",
+      );
+    } catch (e) {
+      setConversion(
+        e instanceof RangeError
+          ? "Choose audio up to one hour long."
+          : "Could not convert this file. Check storage and try an unprotected MP4 or WebM with audio.",
+      );
+    } finally {
+      setConverting(false);
+    }
+  }
   const [queue, setQueue] = useState([]),
     [index, select] = useState(0),
     [playing, play] = useState(false),
@@ -307,7 +343,7 @@ function App() {
     }
   }
   function downloadControl(t, player = false) {
-    if (android && !offline(t) && !downloadUrl(t)) {
+    if (!offline(t) && !downloadUrl(t) && (android || !t.artistDownload)) {
       const alternate = t.alternates?.find(downloadUrl);
       if (alternate) t = alternate;
     }
@@ -337,7 +373,7 @@ function App() {
           </a>
         );
       }
-      return player ? (
+      return player || page === "Search" ? (
         <button
           title="Streaming only"
           aria-label="Streaming only"
@@ -391,7 +427,7 @@ function App() {
     ? downloads
     : (list?.songs ??
       {
-        "Liked Songs": likes,
+        Favorites: likes,
         Recent: recent,
         Queue: queue,
         Downloads: downloads,
@@ -495,20 +531,37 @@ function App() {
   }, []);
   useEffect(() => {
     setVideos([]);
+    setVideoState("");
     if (offlineMode || page !== "Search" || !term) return;
     const origin = import.meta.env.VITE_API_ORIGIN || "";
-    if (android && !origin) return;
+    if (android && !origin) {
+      setVideoState("unavailable");
+      return;
+    }
     const controller = new AbortController();
-    fetch(origin + "/api/youtube?q=" + encodeURIComponent(term), {
-      signal: controller.signal,
+    setVideoState("loading");
+    const params = new URLSearchParams({
+      q: term,
+      client: android ? "android" : "web",
+    });
+    fetch(origin + "/api/youtube?" + params, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(11000)]),
     })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data) => {
-        if (!controller.signal.aborted && Array.isArray(data)) setVideos(data);
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
       })
-      .catch(() => {});
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(data)) throw Error();
+        setVideos(data);
+        setVideoState(data.length ? "ready" : "empty");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setVideoState("unavailable");
+      });
     return () => controller.abort();
-  }, [term, page, retry, offlineMode]);
+  }, [term, page, retry, offlineMode, videoRetry]);
   const audioOption = video && term ? audioForSearch(tracks, term) : null;
   function openVideo(id) {
     webRequest.current?.abort();
@@ -674,13 +727,59 @@ function App() {
       {label}
     </button>
   );
-  const heart = (t) => (
-    <button title={liked(t) ? "Unlike" : "Like"} onClick={() => toggle(t)}>
-      <Heart
-        fill={liked(t) ? "#bd9aff" : "none"}
-        color={liked(t) ? "#bd9aff" : "currentColor"}
+  function favorite(t, isVideo = false) {
+    const active = isVideo
+      ? favoriteVideos.some((v) => v.id === t.id)
+      : liked(t);
+    const label = active ? "Remove from Favorites" : "Add to Favorites";
+    return (
+      <button
+        className="favorite"
+        title={label}
+        aria-label={label + " - " + t.title}
+        aria-pressed={active}
+        onClick={() =>
+          isVideo
+            ? saveVideos((old) =>
+                active ? old.filter((v) => v.id !== t.id) : [t, ...old],
+              )
+            : toggle(t)
+        }
+      >
+        <Star fill={active ? "currentColor" : "none"} />
+      </button>
+    );
+  }
+  const favoritePage = page === "Favorites";
+  const shownVideos = favoritePage ? favoriteVideos : musicVideos;
+  const converter = (
+    <div className="converter">
+      <input
+        hidden
+        ref={picker}
+        type="file"
+        accept="video/*,audio/*"
+        onChange={convertFile}
+        aria-label="Choose a video or audio file"
       />
-    </button>
+      <button onClick={() => picker.current.click()} disabled={converting}>
+        <FileMusic />
+        Convert file to MP3
+      </button>
+      <p>
+        Choose your own video or audio file, up to one hour. Conversion stays on
+        this device. Powered by{" "}
+        <a href="https://mediabunny.dev/" target="_blank" rel="noreferrer">
+          Mediabunny
+        </a>{" "}
+        and{" "}
+        <a target="_blank" rel="noreferrer" href="https://lame.sourceforge.io/">
+          LAME
+        </a>
+        .
+      </p>
+      <div role="status">{conversion}</div>
+    </div>
   );
   return (
     <>
@@ -695,7 +794,7 @@ function App() {
           {nav("Library", Library)}
         </nav>
         <section>
-          {nav("Liked Songs", Heart)}
+          {nav("Favorites", Star)}
           {nav("Recent", Clock3)}
           {android && nav("Downloads", Download)}
           <hr />
@@ -875,9 +974,10 @@ function App() {
         </h2>
         {page === "Library" ? (
           <div className="library">
-            {nav("Liked Songs", Heart)}
+            {nav("Favorites", Star)}
             {nav("Recent", Clock3)}
             {android && nav("Downloads", Download)}
+            {converter}
             <button onClick={() => create()}>
               <Plus />
               New playlist
@@ -903,20 +1003,25 @@ function App() {
                   allowFullScreen
                 />
                 {audioOption && (
-                  <button
-                    className="background-track"
-                    onClick={() => start(0, [audioOption])}
-                  >
-                    <Headphones aria-hidden="true" />
-                    <div>
-                      <strong>Play audio in background</strong>
-                      <span>
-                        {audioOption.title} &middot; {audioOption.artist}{" "}
-                        &middot; {provider(audioOption)}
-                      </span>
-                      <small>Starts a separate track from the beginning</small>
-                    </div>
-                  </button>
+                  <div className="audio-version">
+                    <button
+                      className="background-track"
+                      onClick={() => start(0, [audioOption])}
+                    >
+                      <Headphones aria-hidden="true" />
+                      <div>
+                        <strong>Play audio in background</strong>
+                        <span>
+                          {audioOption.title} &middot; {audioOption.artist}{" "}
+                          &middot; {provider(audioOption)}
+                        </span>
+                        <small>
+                          Starts a separate track from the beginning
+                        </small>
+                      </div>
+                    </button>
+                    {downloadControl(audioOption, true)}
+                  </div>
                 )}
                 <a href={"https://youtu.be/" + video} target="_blank">
                   Open on YouTube ↗
@@ -924,19 +1029,53 @@ function App() {
               </div>
             )}
             {!offlineMode &&
-              !downloadsOnly &&
-              page === "Search" &&
-              term &&
-              musicVideos.length > 0 && (
+              ((page === "Search" && term && !downloadsOnly) ||
+                (favoritePage && favoriteVideos.length > 0)) && (
                 <section className="music-results">
-                  <h3>Music on YouTube</h3>
+                  <h3>
+                    {favoritePage ? "Favorite videos" : "Music on YouTube"}
+                  </h3>
+                  {!favoritePage && videoState === "loading" && (
+                    <p role="status">Searching YouTube...</p>
+                  )}
+                  {!favoritePage &&
+                    ["unavailable", "empty"].includes(videoState) && (
+                      <section className="video-status">
+                        <span>
+                          {videoState === "empty"
+                            ? "No matching music videos."
+                            : "YouTube search is temporarily unavailable."}
+                        </span>
+                        {videoState === "unavailable" && (
+                          <button onClick={() => retryVideo((n) => n + 1)}>
+                            Retry videos
+                          </button>
+                        )}
+                        <a
+                          href={
+                            "https://www.youtube.com/results?search_query=" +
+                            encodeURIComponent(term)
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Search on YouTube
+                        </a>
+                      </section>
+                    )}
                   <div>
-                    {musicVideos.map((t) => (
-                      <button key={t.id} onClick={() => openVideo(t.id)}>
-                        <img src={t.image} alt="" />
-                        <strong>{t.title}</strong>
-                        <span>{t.artist}</span>
-                      </button>
+                    {shownVideos.map((t) => (
+                      <section className="video-card" key={t.id}>
+                        <button
+                          className="play-video"
+                          onClick={() => openVideo(t.id)}
+                        >
+                          <img src={t.image} alt="" />
+                          <strong>{t.title}</strong>
+                          <span>{t.artist}</span>
+                        </button>
+                        {favorite(t, true)}
+                      </section>
                     ))}
                   </div>
                   <h3>Songs</h3>
@@ -965,6 +1104,7 @@ function App() {
                   <Plus />
                   Import from phone
                 </button>
+                {converter}
                 <div role="status">
                   {importing ? "Saving audio..." : notice}
                 </div>
@@ -1007,7 +1147,7 @@ function App() {
                 </button>
 
                 {downloadControl(t)}
-                {heart(t)}
+                {favorite(t)}
                 <button
                   title={list ? "Remove from playlist" : "Add to playlist"}
                   onClick={() =>
@@ -1073,7 +1213,7 @@ function App() {
               )}
             </span>
           </div>
-          {current && heart(current)}
+          {current && favorite(current)}
         </div>
         <div className="transport">
           <div>

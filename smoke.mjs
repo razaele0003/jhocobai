@@ -14,7 +14,7 @@ try {
   await page.locator(".cards button").first().waitFor({ timeout: 15000 });
   await page.locator(".primary").click();
   await page.locator("audio").evaluate((a) => a.currentTime);
-  await page.locator('[title="Like"]').first().click();
+  await page.locator('[title="Add to Favorites"]').first().click();
   await page.waitForFunction(
     () => document.querySelector("audio").currentTime > 0,
     {},
@@ -32,7 +32,7 @@ try {
   assert(await page.locator("audio").evaluate((a) => a.paused));
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator("nav").getByText("Library").click();
-  await page.locator(".library").getByText("Liked Songs").click();
+  await page.locator(".library").getByText("Favorites").click();
   assert.equal(await page.locator(".row").count(), 1);
   console.log("YouTube handoff and saved likes passed");
 } finally {

@@ -89,6 +89,35 @@ public class MusicPlugin extends Plugin {
         });
     }
 
+    @PluginMethod public void saveMp3(PluginCall call) {
+        Context ctx=getContext().getApplicationContext();
+        files.execute(()->{
+            File temp=new File(ctx.getCacheDir(),"converted-mp3.part");
+            try {
+                int offset=call.getInt("offset",-1);
+                int total=call.getInt("total",0);
+                String data=call.getString("data","");
+                if(offset<0 || total<1 || total>100*1024*1024 || data.length()>262144 ||
+                   (offset>0 && temp.length()!=offset)) throw new java.io.IOException();
+                byte[] chunk=android.util.Base64.decode(data,android.util.Base64.DEFAULT);
+                if(chunk.length==0 || (long)offset+chunk.length>total) throw new java.io.IOException();
+                try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp,offset>0)){
+                    out.write(chunk);
+                }
+                JSObject result=new JSObject();
+                if(temp.length()==total) {
+                    try(java.io.FileInputStream in=new java.io.FileInputStream(temp)){
+                        result.put("song",LocalAudio.store(ctx,in,call.getString("name","Converted song")));
+                    } finally {temp.delete();}
+                }
+                call.resolve(result);
+            } catch(Exception e) {
+                temp.delete();
+                call.reject("Cannot save MP3",e);
+            }
+        });
+    }
+
     @PluginMethod public void importAudio(PluginCall call) {
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         picker.addCategory(Intent.CATEGORY_OPENABLE);

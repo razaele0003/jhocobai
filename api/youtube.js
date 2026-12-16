@@ -1,7 +1,6 @@
 ﻿export default async function handler(req, res) {
-  const origin = req.headers.origin;
-  if (origin === "https://localhost")
-    res.setHeader("Access-Control-Allow-Origin", origin);
+  // The CDN can serve the same public search result to both web and Android.
+  res.setHeader("Access-Control-Allow-Origin", "https://localhost");
   const q = String(req.query.q || "")
     .trim()
     .slice(0, 100);
@@ -23,8 +22,9 @@
   });
   const response = await fetch(
     "https://www.googleapis.com/youtube/v3/search?" + params,
-  );
-  if (!response.ok)
+    { signal: AbortSignal.timeout(8000) },
+  ).catch(() => null);
+  if (!response?.ok)
     return res.status(502).json({
       error: "YouTube search unavailable. Paste a video link instead.",
     });
