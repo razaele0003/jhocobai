@@ -42,12 +42,20 @@ try {
         }
         if (method === "importAudio")
           return {
-            song: {
-              id: "local:abc",
-              title: "My file",
-              artist: "My artist",
-              duration: 123,
-            },
+            songs: [
+              {
+                id: "local:abc",
+                title: "My file",
+                artist: "My artist",
+                duration: 123,
+              },
+              {
+                id: "local:def",
+                title: "Next file",
+                artist: "Second artist",
+                duration: 124,
+              },
+            ],
           };
         if (method === "offline") {
           if (a === "save") localStorage.setItem("testFile", params.id);
@@ -126,6 +134,7 @@ try {
       },
     });
   });
+  await p.route("**/api/deezer?*", (r) => r.fulfill({ json: [] }));
   await p.route("**/api/apple?*", (r) =>
     r.fulfill({
       json: [
@@ -133,6 +142,7 @@ try {
           id: 6814552255,
           title: "Ako ang bagyo",
           artist: "SHEAN",
+          duration: 180,
           url: "https://music.apple.com/ph/album/ako-ang-bagyo/6814552253?i=6814552255",
         },
       ],
@@ -144,7 +154,7 @@ try {
   await p.route("**/api/youtube?*", (r) =>
     r.fulfill({
       json: [
-        { id: "abcdefghijk", artist: "Artist", title: "Music video" },
+        { id: "abcdefghijk", artist: "SHEAN - Topic", title: "Ako ang bagyo" },
         { id: "lmnopqrstuv", artist: "Artist", title: "Second video" },
       ],
     }),
@@ -203,14 +213,14 @@ try {
     await p.locator(".play-video").first().click();
     await p.locator('iframe[src*="playlist=lmnopqrstuv"]').waitFor();
     await p.locator("iframe").waitFor();
+    assert.equal(await p.locator(".background-track").count(), 0);
+    await p.getByText("Close video").click();
     await p
-      .locator(".background-track")
-      .getByText(target, { exact: false })
-      .click();
-    await p.locator("iframe").waitFor({ state: "detached" });
+      .locator(".lead-release")
+      .getByText("SHEAN", { exact: true })
+      .waitFor();
+    await p.locator(".song").getByText(target, { exact: true }).click();
     await p.locator(".now").getByText(target, { exact: true }).waitFor();
-    await p.locator('[title="Next"]').click();
-    await p.locator(".now").getByText("Rap mix0", { exact: true }).waitFor();
     await p.locator('[title="Pause"]').click();
   }
   await p.locator("nav").getByText("Home").click();
@@ -252,6 +262,7 @@ try {
   await p.locator('.tools [title="Remove download"]').click();
   await p.locator(".song").waitFor({ state: "detached" });
   await p.getByText("Import from phone").click();
+  await p.locator(".song").getByText("Next file").waitFor();
   await p.locator(".song").getByText("My file").click();
   await p.locator(".now").getByText("My file").waitFor();
   assert.equal(await p.locator('input[type="url"]').count(), 0);

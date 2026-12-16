@@ -166,13 +166,6 @@ function relevance(song, phrase, tokens) {
   if (tokens.every((word) => text.includes(word))) return 3;
   return tokens.filter((word) => text.includes(word)).length / tokens.length;
 }
-// Offer a separate audio result only when the title is relevant to the search.
-export function audioForSearch(tracks, query) {
-  const phrase = words(query);
-  if (!phrase) return null;
-  const tokens = phrase.split(" ");
-  return tracks.find((t) => relevance(t, phrase, tokens) >= 5) || null;
-}
 export function mergeCatalog(groups, limit = 30, query = "") {
   const merged = [],
     ids = new Set();

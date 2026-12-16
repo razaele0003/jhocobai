@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { Search, X, Plus, ArrowRight, Clock3 } from "lucide-react";
 import { catalog, downloadSource } from "./catalog.js";
+import { matchReleases } from "./recordings.js";
 
 const ideas = [
   "OPM",
@@ -69,6 +70,40 @@ export default function Discover({
   const matches = (s) => s.toLowerCase().includes(q);
   const [cache, setCache] = useState(() => new Map());
   const lastRequest = useRef(-Infinity);
+  const [releaseHint, setReleaseHint] = useState(null);
+  useEffect(() => {
+    if (!open || offlineMode || q.length < 4 || /^https?:/.test(q)) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(
+          (import.meta.env.VITE_API_ORIGIN || "") +
+            "/api/deezer?" +
+            new URLSearchParams({ q }),
+          {
+            signal: AbortSignal.any([
+              controller.signal,
+              AbortSignal.timeout(3500),
+            ]),
+          },
+        );
+        if (!response.ok) return;
+        const data = await response.json();
+        if (controller.signal.aborted || !Array.isArray(data)) return;
+        const { top } = matchReleases(q, [], data, []);
+        setReleaseHint(
+          top ? { q, label: top.artist + " - " + top.title } : null,
+        );
+      } catch {
+        /* Local and audio suggestions remain available. */
+      }
+    }, 260);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [q, open, offlineMode]);
+
   const library = useMemo(
     () => [
       ...tracks,
@@ -155,6 +190,14 @@ export default function Discover({
         Number(a.toLowerCase().startsWith(q)),
     )
     .slice(0, 4);
+  if (
+    !offlineMode &&
+    q &&
+    releaseHint?.q === q &&
+    !choices.includes(releaseHint.label)
+  ) {
+    choices.unshift(releaseHint.label);
+  }
   if (q && !choices.length && !/^https?:/.test(q)) choices.push(query.trim());
   const total = choices.length + songs.length;
   const close = () => {

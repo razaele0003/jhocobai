@@ -28,10 +28,12 @@ export default async function handler(req, res) {
         id: t.trackId,
         title: t.trackName,
         artist: t.artistName,
+        album: t.collectionName,
+        duration: Math.round(t.trackTimeMillis / 1000),
         released: t.releaseDate?.slice(0, 10),
         url: t.trackViewUrl,
         image: /^https:\/\/is\d+[^/]*\.mzstatic\.com\//.test(t.artworkUrl100)
-          ? t.artworkUrl100
+          ? t.artworkUrl100.replace("/100x100bb.", "/300x300bb.")
           : null,
       }));
     res.setHeader("Cache-Control", "public, s-maxage=900");

@@ -153,6 +153,7 @@ public class MusicPlugin extends Plugin {
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         picker.addCategory(Intent.CATEGORY_OPENABLE);
         picker.setType("audio/*");
+        picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         startActivityForResult(call,picker,"pickedAudio");
     }
 
@@ -166,12 +167,26 @@ public class MusicPlugin extends Plugin {
         }
         Context ctx=getContext().getApplicationContext();
         files.execute(()->{
-            try {
-                org.json.JSONObject song=LocalAudio.copy(ctx,data.getData());
-                JSObject out=new JSObject();
-                out.put("song",song);
-                call.resolve(out);
-            } catch(Exception e) {call.reject("Cannot import audio",e);}
+            android.content.ClipData selection=data.getClipData();
+            int count=selection==null ? 1 : selection.getItemCount();
+            JSONArray songs=new JSONArray();
+            int skipped=0;
+            for (int i=0; i<count; i++) {
+                try {
+                    Uri uri=selection==null ? data.getData() : selection.getItemAt(i).getUri();
+                    songs.put(LocalAudio.copy(ctx,uri));
+                } catch (Exception e) {
+                    skipped++;
+                }
+            }
+            if (songs.length()==0) {
+                call.reject("Cannot import audio");
+                return;
+            }
+            JSObject out=new JSObject();
+            out.put("songs",songs);
+            out.put("skipped",skipped);
+            call.resolve(out);
         });
     }
 

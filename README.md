@@ -17,9 +17,20 @@ The Android app uses the same responsive interface shown here. These previews we
 
 ## Search and autoplay
 
+**Top match** compares Apple Music and Deezer releases with YouTube channels. It prefers matching artist and title metadata, including Topic uploads. A title ending a letter early can still match a release. A matching studio version in local or streaming audio must have the same artist and title and be within two seconds of the catalog duration. Search ranking estimates relevance and cannot verify authorship. Use **More matches** or include the artist in the query when songs share a title.
+
+Spotify opens an artist and title search. YouTube Music opens the matched video or a search. Each service controls full playback and offline rights. On Android, **Library > Downloads > Import from phone** accepts multiple selected audio files. Saved songs appear in both online and offline searches.
+
+
 All music includes up to 50 Apple Music matches from the Philippine store. Select **Newest first** to sort those matches by release date. Visible Home and Search catalogs refresh every 15 minutes and on return after that interval. Refresh pauses while an embedded player is open. Select a cover to open the official embedded player, or follow the link to Apple Music. Full playback depends on account and regional availability. These results stay separate from the downloadable catalog.
 
 Audio advances through the queue automatically unless Repeat One is enabled. Starting a single search result or switching from a video to audio adds available related tracks to the queue. YouTube plays subsequent results through its visible embedded playlist, subject to browser playback settings.
+
+### Open-source research
+
+- [Music Assistant recording comparison](https://github.com/music-assistant/server/blob/d5fbafb487/music_assistant/helpers/compare.py) uses provider identifiers, artist, version and duration evidence. Jhocobai keeps different versions separate and treats fuzzy text as a search hint only.
+- [Metrolist search](https://github.com/MetrolistGroup/Metrolist/blob/bf556ededa/shared/src/commonMain/kotlin/com/metrolist/shared/viewmodels/SearchViewModel.kt) handles search jobs, filters and history independently. [InnerTune local search](https://github.com/z-huang/InnerTune/blob/bfba5ecb16/app/src/main/java/com/zionhuang/music/viewmodels/LocalSearchViewModel.kt) queries the device library. Jhocobai searches saved files even when online and cancels stale provider requests.
+- [OuterTune download handling](https://github.com/OuterTune/OuterTune/blob/1b91406d75/app/src/main/java/com/dd3boh/outertune/playback/DownloadUtil.kt) separates playback and download caches. Jhocobai uses its own private offline store for permitted files and keeps service embeds online.
 
 ## Favorites and MP3 conversion
 

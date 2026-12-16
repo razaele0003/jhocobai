@@ -27,9 +27,10 @@ import Cover, { music } from "./Cover.jsx";
 import { Capacitor } from "@capacitor/core";
 import "./style.css";
 import Discover from "./Discover.jsx";
+import ReleaseResults from "./ReleaseResults.jsx";
+import { matchReleases, matchesLibrary, sameAudio } from "./recordings.js";
 import {
   catalog,
-  audioForSearch,
   downloadUrl,
   downloadSource,
   downloadableTracks,
@@ -95,6 +96,7 @@ function App() {
     [recent, log] = saved("recent", []);
   const [favoriteVideos, saveVideos] = saved("favorite-videos", []);
   const [newest, setNewest] = saved("apple-newest", false);
+  const [deezerSongs, setDeezerSongs] = useState([]);
   const [appleSongs, setAppleSongs] = useState([]);
   const [applePlayer, setApplePlayer] = useState(null);
   const [upcomingVideos, setUpcomingVideos] = useState([]);
@@ -351,10 +353,19 @@ function App() {
     setImporting(true);
     try {
       const result = await music.importAudio();
-      if (!result.song) return;
-      const song = result.song;
-      setDownloads((old) => [song, ...old.filter((t) => t.id !== song.id)]);
-      setNotice(song.title + " is ready offline.");
+      const imported = result.songs || (result.song ? [result.song] : []);
+      if (!imported.length) return;
+      const songs = new Map(imported.map((t) => [t.id, t]));
+      setDownloads((old) => [
+        ...songs.values(),
+        ...old.filter((t) => !songs.has(t.id)),
+      ]);
+      setNotice(
+        (songs.size === 1
+          ? imported[0].title + " is ready offline."
+          : songs.size + " songs ready offline.") +
+          (result.skipped ? " Skipped " + result.skipped + " files." : ""),
+      );
     } catch {
       setNotice(
         "Choose a playable audio file up to 250 MB and check your storage.",
@@ -513,24 +524,34 @@ function App() {
   }
   const pause = () => (android ? control("pause") : audio.current.pause());
   const list = lists.find((l) => l.id === page);
+  const savedMatches = useMemo(
+    () =>
+      page === "Search" && term
+        ? downloads.filter((t) => matchesLibrary(t, term))
+        : [],
+    [page, term, downloads],
+  );
+  const searchRows = useMemo(() => {
+    if (!savedMatches.length) return tracks;
+    const ids = new Set(savedMatches.map((t) => t.id));
+    return [...savedMatches, ...tracks.filter((t) => !ids.has(t.id))];
+  }, [savedMatches, tracks]);
   const allRows = offlineHome
     ? downloads
     : (list?.songs ??
       {
         Favorites: likes,
         Recent: recent,
-        Search: !term && !offlineMode ? suggestions : tracks,
+        Search: !term && !offlineMode ? suggestions : searchRows,
         Queue: queue,
         Downloads: downloads,
       }[page] ??
       tracks);
   const rows = offlineMode
     ? page === "Search"
-      ? downloads.filter((t) =>
-          (t.artist + " " + t.title)
-            .toLowerCase()
-            .includes(term.trim().toLowerCase()),
-        )
+      ? term
+        ? savedMatches
+        : downloads
       : allRows
           .map((t) => (offline(t) ? t : t.alternates?.find(offline)))
           .filter(Boolean)
@@ -610,7 +631,9 @@ function App() {
       }
       if (genre === "All" && songs.length)
         setShelf((old) => updateShelf(old, term, songs));
-      message(songs.length ? "" : "No matches. Try another title.");
+      message(
+        songs.length ? "" : "No matching audio tracks. Try another title.",
+      );
     }
     load().catch(() => {
       if (!controller.signal.aborted)
@@ -662,24 +685,51 @@ function App() {
   }, [term, page, retry, offlineMode, videoRetry, refreshTick]);
   useEffect(() => {
     setAppleSongs([]);
+    setDeezerSongs([]);
     setApplePlayer(null);
   }, [page, term, offlineMode, downloadsOnly, retry]);
   useEffect(() => {
     if (offlineMode || page !== "Search" || !term || downloadsOnly) return;
     const controller = new AbortController();
     const params = new URLSearchParams({ q: term });
-    fetch((import.meta.env.VITE_API_ORIGIN || "") + "/api/apple?" + params, {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8500)]),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!controller.signal.aborted && Array.isArray(data))
-          setAppleSongs(data);
-      })
-      .catch(() => {});
+    for (const [name, update] of [
+      ["apple", setAppleSongs],
+      ["deezer", setDeezerSongs],
+    ]) {
+      fetch(
+        (import.meta.env.VITE_API_ORIGIN || "") + "/api/" + name + "?" + params,
+        {
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(8500),
+          ]),
+        },
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!controller.signal.aborted && Array.isArray(data)) update(data);
+        })
+        .catch(() => {
+          /* Each catalog can fail independently. */
+        });
+    }
     return () => controller.abort();
   }, [page, term, offlineMode, downloadsOnly, retry, refreshTick]);
-  const audioOption = video && term ? audioForSearch(tracks, term) : null;
+  const matches = useMemo(
+    () => matchReleases(term, appleSongs, deezerSongs, musicVideos),
+    [term, appleSongs, deezerSongs, musicVideos],
+  );
+  const playingRelease =
+    video && matches.releases.find((song) => song.video?.id === video);
+  const audioOption =
+    playingRelease && searchRows.find((t) => sameAudio(playingRelease, t));
+  function openApple(song) {
+    webRequest.current?.abort();
+    pause();
+    watch("");
+    setApplePlayer(song);
+    document.querySelector("main").scrollTop = 0;
+  }
   function openVideo(id) {
     setApplePlayer(null);
     const at = shownVideos.findIndex((t) => t.id === id);
@@ -894,7 +944,7 @@ function App() {
     );
   }
   const favoritePage = page === "Favorites";
-  const shownVideos = favoritePage ? favoriteVideos : musicVideos;
+  const shownVideos = favoritePage ? favoriteVideos : matches.videos;
   const converter = (
     <div className="converter">
       <input
@@ -1153,6 +1203,40 @@ function App() {
           </div>
         ) : (
           <>
+            {applePlayer && (
+              <section className="apple-player">
+                <button onClick={() => setApplePlayer(null)}>
+                  <X /> Close Apple Music
+                </button>
+                <iframe
+                  title={"Apple Music - " + applePlayer.title}
+                  src={applePlayer.url.replace(
+                    "https://music.apple.com/",
+                    "https://embed.music.apple.com/",
+                  )}
+                  allow="autoplay; encrypted-media"
+                />
+              </section>
+            )}
+            {page === "Search" &&
+              term &&
+              !downloadsOnly &&
+              !offlineMode &&
+              !video &&
+              !applePlayer && (
+                <ReleaseResults
+                  {...{
+                    matches,
+                    term,
+                    openVideo,
+                    openApple,
+                    downloadControl,
+                    favorite,
+                  }}
+                  tracks={searchRows}
+                  playAudio={(song) => start(0, [song])}
+                />
+              )}
             {video && (
               <div className="video">
                 <button onClick={() => watch("")}>
@@ -1271,12 +1355,7 @@ function App() {
                           <section key={song.id}>
                             <button
                               type="button"
-                              onClick={() => {
-                                webRequest.current?.abort();
-                                pause();
-                                watch("");
-                                setApplePlayer(song);
-                              }}
+                              onClick={() => openApple(song)}
                             >
                               <img
                                 loading="lazy"
@@ -1297,28 +1376,15 @@ function App() {
                           </section>
                         ))}
                       </div>
-                      {applePlayer && (
-                        <section className="apple-player">
-                          <button onClick={() => setApplePlayer(null)}>
-                            <X /> Close Apple Music
-                          </button>
-                          <iframe
-                            title={"Apple Music - " + applePlayer.title}
-                            src={applePlayer.url.replace(
-                              "https://music.apple.com/",
-                              "https://embed.music.apple.com/",
-                            )}
-                            allow="autoplay; encrypted-media"
-                          />
-                        </section>
-                      )}
                       <small>
                         Previews and full playback depend on your region and
                         Apple Music subscription.
                       </small>
                     </>
                   )}
-                  <h3>Songs</h3>
+                  <h3>
+                    {favoritePage ? "Songs" : "Audio tracks and other versions"}
+                  </h3>
                 </section>
               )}
             {list && (
@@ -1337,8 +1403,8 @@ function App() {
               <section className="offline-panel">
                 <strong>{downloads.length} saved on this phone</strong>
                 <p>
-                  Tap the download arrow on a song to save it here. A check mark
-                  means it is ready to play offline.
+                  Import one or more audio files, or tap the download arrow on a
+                  song. A check mark means it is ready to play offline.
                 </p>
                 <button onClick={addAudio} disabled={importing}>
                   <Plus />

@@ -32,6 +32,9 @@ try {
       route.request().response().then(resolve).catch(resolve),
     );
   });
+  await page.route("**/api/deezer?*", (r) =>
+    r.fulfill({ json: [{ artist: "Maroon 5", title: "She Will Be Loved" }] }),
+  );
   await page.goto("http://127.0.0.1:4188");
   await page.locator(".cards button").first().waitFor();
   const input = page.getByRole("combobox");
@@ -75,7 +78,11 @@ try {
   assert.equal(requests.filter(([q]) => q === "river").length, 1);
   assert.ok(requests.every(([, limit]) => limit === "8"));
   assert.equal(await page.getByText(/Finding songs/).count(), 0);
-  console.log("Cached prefix and backspace checks passed");
+  await input.fill("She Will Be love");
+  await page
+    .getByRole("option", { name: "Maroon 5 - She Will Be Loved" })
+    .waitFor();
+  console.log("Artist and title, cached prefix and backspace checks passed");
 } finally {
   await browser.close();
   server.httpServer.close();
