@@ -7,11 +7,12 @@
 
 Jhocobai uses a single clean mainstream music pipeline:
 
-1. **Primary catalog — YouTube Music** (`ytmusicCatalog.js`): Powers global & regional charts, latest releases, song search, and live search suggestions with album artwork.
+1. **Primary catalog — YouTube Music** (`ytmusicCatalog.js`): Powers global & regional charts, latest releases, song search, live search suggestions, and **Smart Radio** (`RDAMVM` endless related queues) with album artwork — the same open-source catalog approach used by Metrolist and SimpMusic.
 2. **Fallback — YouTube Data API v3** (`youtubeCatalog.js`): Automatically takes over for search, pagination, artist channels, or regional charts if the primary catalog is unavailable (when `YOUTUBE_API_KEY` is configured on Vercel).
-3. **Background playback on Android**: The APK uses Android's Media3 `MediaSessionService` (`ExoPlayer`) so songs keep playing with the screen locked, with lock-screen media controls, auto-play next track, shuffle, repeat, and a home-screen widget.
-4. **Offline & local tools**: Import local audio files on Android (**Library > Downloads > Import from phone**), or convert local video/audio files to MP3 on-device (**Library > Convert file to MP3**).
-5. **Brazil Dance widget**: Click the floating **DANCE** button on the bottom-right side to trigger the transparent walk-out Brazil dance animation.
+3. **Synced lyrics — LRCLIB** (`Lyrics.jsx`): Uses the free, open-source [LRCLIB](https://lrclib.net/) API for time-synced (`.lrc`) and plain lyrics right inside the player.
+4. **Background playback on Android**: The APK uses Android's Media3 `MediaSessionService` (`ExoPlayer`) so songs keep playing with the screen locked, with lock-screen media controls, auto-play next track, shuffle, repeat, and a home-screen widget.
+5. **Offline & local tools**: Import local audio files on Android (**Library > Downloads > Import from phone**), or convert local video/audio files to MP3 on-device (**Library > Convert file to MP3**).
+6. **Brazil Dance widget**: Click the floating **DANCE** button on the bottom-right side to trigger the transparent walk-out Brazil dance animation.
 
 ## Copyright & takedown notice
 

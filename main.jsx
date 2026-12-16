@@ -21,6 +21,8 @@ import {
   Repeat,
   Shuffle,
   Headphones,
+  Radio,
+  AlignLeft,
 } from "lucide-react";
 import Cover, { music } from "./Cover.jsx";
 import { Capacitor } from "@capacitor/core";
@@ -37,6 +39,7 @@ import {
 import { audioQueue } from "./audioQueue.js";
 import VideoPlayer from "./VideoPlayer.jsx";
 import BrazilDance from "./BrazilDance.jsx";
+import Lyrics from "./Lyrics.jsx";
 import {
   chartRecording,
   matchesLibrary,
@@ -142,6 +145,8 @@ function App() {
   const [pending, setPending] = useState([]);
   const [connected, setConnected] = useState(navigator.onLine);
   const [refreshTick, refreshCatalog] = useState(0);
+  const [showLyrics, setShowLyrics] = useState(false);
+  const [radioLoading, setRadioLoading] = useState(false);
 
   const picker = useRef(null);
   const input = useRef();
@@ -416,6 +421,30 @@ function App() {
     document.querySelector("main").scrollTop = 0;
   }
 
+  async function startRadio(track) {
+    const rawId = track?.id?.startsWith("yt:") ? track.id.slice(3) : track?.id;
+    if (!rawId || !/^[\w-]{11}$/.test(rawId) || radioLoading) return;
+    setRadioLoading(true);
+    fail("");
+    try {
+      const r = await fetch(
+        (import.meta.env.VITE_API_ORIGIN || "") +
+          "/api/youtube?" +
+          new URLSearchParams({ radio: rawId }),
+        { signal: AbortSignal.timeout(8500) },
+      );
+      if (!r.ok) throw Error("Radio unavailable");
+      const data = await r.json();
+      if (!Array.isArray(data?.items) || !data.items.length)
+        throw Error("Empty radio");
+      openVideo(data.items[0].id, null, data.items);
+    } catch {
+      fail("Could not start Smart Radio right now.");
+    } finally {
+      setRadioLoading(false);
+    }
+  }
+
   // Automatic fallback if a distributor blocks an embed on web.
   useEffect(() => {
     if (!video || embedError !== activeId || !activeClip) return;
@@ -517,6 +546,30 @@ function App() {
     submit("");
     fail("");
     document.querySelector("main").scrollTop = 0;
+  }
+
+  async function startRadio(track) {
+    const rawId = track?.id?.startsWith("yt:") ? track.id.slice(3) : track?.id;
+    if (!rawId || !/^[\w-]{11}$/.test(rawId) || radioLoading) return;
+    setRadioLoading(true);
+    fail("");
+    try {
+      const r = await fetch(
+        (import.meta.env.VITE_API_ORIGIN || "") +
+          "/api/youtube?" +
+          new URLSearchParams({ radio: rawId }),
+        { signal: AbortSignal.timeout(8500) },
+      );
+      if (!r.ok) throw Error("Radio unavailable");
+      const data = await r.json();
+      if (!Array.isArray(data?.items) || !data.items.length)
+        throw Error("Empty radio");
+      openVideo(data.items[0].id, null, data.items);
+    } catch {
+      fail("Could not start Smart Radio right now.");
+    } finally {
+      setRadioLoading(false);
+    }
   }
 
   function searchFor(q) {
@@ -1057,6 +1110,24 @@ function App() {
               </div>
             </div>
             <div className="tools">
+              {activeClip && (
+                <>
+                  <button
+                    title="Start Smart Radio"
+                    disabled={radioLoading}
+                    onClick={() => startRadio(activeClip)}
+                  >
+                    <Radio />
+                  </button>
+                  <button
+                    title="Lyrics"
+                    className={showLyrics ? "accent" : ""}
+                    onClick={() => setShowLyrics((v) => !v)}
+                  >
+                    <AlignLeft />
+                  </button>
+                </>
+              )}
               <button title="Close player" onClick={() => watch("")}>
                 <X />
               </button>
@@ -1140,6 +1211,24 @@ function App() {
               </label>
             </div>
             <div className="tools">
+              {current && !current.id.startsWith("local:") && (
+                <button
+                  title="Start Smart Radio"
+                  disabled={radioLoading}
+                  onClick={() => startRadio(current)}
+                >
+                  <Radio />
+                </button>
+              )}
+              {current && (
+                <button
+                  title="Lyrics"
+                  className={showLyrics ? "accent" : ""}
+                  onClick={() => setShowLyrics((v) => !v)}
+                >
+                  <AlignLeft />
+                </button>
+              )}
               <button title="Queue" onClick={() => navigate("Queue")}>
                 <ListMusic />
               </button>
@@ -1192,6 +1281,13 @@ function App() {
             ))}
           </section>
         </div>
+      )}
+      {showLyrics && (video ? activeClip : current) && (
+        <Lyrics
+          track={video ? activeClip : current}
+          position={video ? 0 : pos}
+          onClose={() => setShowLyrics(false)}
+        />
       )}
       <BrazilDance />
       {error && (

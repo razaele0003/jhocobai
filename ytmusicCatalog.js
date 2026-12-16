@@ -210,3 +210,47 @@ export function ytmChart(market) {
   chartCache.set(gl, { promise, expires: Date.now() + 1800000 });
   return promise;
 }
+
+export async function ytmRadio(videoId, gl = "US") {
+  if (!VALID_ID.test(videoId || "")) throw Error("Invalid videoId");
+  const data = await ytmPost("next", {
+    context: clientContext(gl),
+    videoId,
+    playlistId: "RDAMVM" + videoId,
+    isAudioOnly: true,
+  });
+  const items = [];
+  function walk(node) {
+    if (!node || typeof node !== "object") return;
+    const p = node.playlistPanelVideoRenderer;
+    if (p && VALID_ID.test(p.videoId || "")) {
+      const title =
+        p.title?.runs
+          ?.map((x) => x.text)
+          .join("")
+          .trim() || "";
+      const artist =
+        p.longBylineText?.runs?.[0]?.text ||
+        p.shortBylineText?.runs?.[0]?.text ||
+        "Unknown artist";
+      const durText = p.lengthText?.runs?.map((x) => x.text).join("") || "";
+      const thumbs = p.thumbnail?.thumbnails || [];
+      const image = bestThumb(thumbs);
+      if (title) {
+        items.push({
+          id: p.videoId,
+          title,
+          artist,
+          duration: parseDuration(durText),
+          image: image || `https://i.ytimg.com/vi/${p.videoId}/hqdefault.jpg`,
+        });
+      }
+    }
+    if (Array.isArray(node)) node.forEach(walk);
+    else Object.values(node).forEach(walk);
+  }
+  walk(data);
+  const unique = dedupe(items);
+  if (!unique.length) throw Error("No radio tracks");
+  return { items: unique };
+}

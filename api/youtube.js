@@ -1,9 +1,21 @@
 import { searchCatalog } from "../youtubeCatalog.js";
-import { ytmSearch, ytmSuggest } from "../ytmusicCatalog.js";
+import { ytmRadio, ytmSearch, ytmSuggest } from "../ytmusicCatalog.js";
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "https://localhost");
   if (req.method !== "GET") return res.status(405).end();
+
+  const radio = String(req.query.radio || "").trim();
+  if (radio) {
+    if (!/^[\w-]{11}$/.test(radio)) return res.status(400).end();
+    try {
+      const result = await ytmRadio(radio);
+      res.setHeader("Cache-Control", "public, s-maxage=900");
+      return res.json(result);
+    } catch {
+      return res.status(502).json({ error: "Radio unavailable" });
+    }
+  }
 
   const suggest = String(req.query.suggest || "")
     .trim()
