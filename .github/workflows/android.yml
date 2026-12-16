@@ -22,7 +22,18 @@ jobs:
       - name: Verify artwork and Android UI behavior
         run: node catalog-test.mjs && node cover-test.mjs && node android-ui-test.mjs
       - run: npx cap add android && node android.mjs
-      - run: cd android && bash gradlew assembleRelease
+      - name: Build Android release
+        working-directory: android
+        run: |
+          cat > "$RUNNER_TEMP/mirror.gradle" <<'EOF'
+          beforeProject { project ->
+              [project.buildscript.repositories, project.repositories].each { repos ->
+                  repos.google()
+                  repos.maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+              }
+          }
+          EOF
+          bash gradlew --init-script "$RUNNER_TEMP/mirror.gradle" assembleRelease
       - name: Sign and verify Android package
         if: github.ref == 'refs/heads/main'
         env:

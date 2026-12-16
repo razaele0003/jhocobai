@@ -39,6 +39,13 @@ const b = await chromium
 try {
   const p = await b.newPage();
   p.setDefaultTimeout(6500);
+  await p.route("**/api/jamendo?*", (r) => r.fulfill({ json: [] }));
+  await p.route("https://api.openverse.org/**", (r) =>
+    r.fulfill({ json: { results: [] } }),
+  );
+  await p.route("https://archive.org/advancedsearch.php*", (r) =>
+    r.fulfill({ json: { response: { docs: [] } } }),
+  );
   await p.route("**/api/youtube?*", (r) => r.fulfill({ json: [] }));
   await p.route("https://api.audius.co/**", (r) => {
     const q = new URL(r.request().url()).searchParams.get("query");
@@ -58,9 +65,9 @@ try {
   const input = p.getByRole("combobox");
   await input.fill("solar");
   await input.press("Enter");
-  await p.locator(".song").getByText("Solar").waitFor();
+  await p.locator(".song").getByText("Solar", { exact: true }).waitFor();
   await p.locator("nav").getByText("Home").click();
-  await p.locator(".cards").getByText("Solar").waitFor();
+  await p.locator(".cards").getByText("Solar", { exact: true }).waitFor();
   assert.equal(
     await p.evaluate(() => JSON.stringify(localStorage).includes("token123")),
     false,
