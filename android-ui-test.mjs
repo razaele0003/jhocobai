@@ -126,9 +126,27 @@ try {
       },
     });
   });
+  await p.route("**/api/apple?*", (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: 6814552255,
+          title: "Ako ang bagyo",
+          artist: "SHEAN",
+          url: "https://music.apple.com/ph/album/ako-ang-bagyo/6814552253?i=6814552255",
+        },
+      ],
+    }),
+  );
+  await p.route("https://embed.music.apple.com/**", (r) =>
+    r.fulfill({ contentType: "text/html", body: "Apple Music" }),
+  );
   await p.route("**/api/youtube?*", (r) =>
     r.fulfill({
-      json: [{ id: "abcdefghijk", artist: "Artist", title: "Music video" }],
+      json: [
+        { id: "abcdefghijk", artist: "Artist", title: "Music video" },
+        { id: "lmnopqrstuv", artist: "Artist", title: "Second video" },
+      ],
     }),
   );
   await p.goto("http://127.0.0.1:4186");
@@ -180,7 +198,10 @@ try {
     await p.route("https://www.youtube.com/embed/**", (route) =>
       route.fulfill({ contentType: "text/html", body: "Video" }),
     );
-    await p.locator(".music-results button").first().click();
+    await p.locator(".apple-results button").click();
+    await p.locator('iframe[src^="https://embed.music.apple.com/"]').waitFor();
+    await p.locator(".play-video").first().click();
+    await p.locator('iframe[src*="playlist=lmnopqrstuv"]').waitFor();
     await p.locator("iframe").waitFor();
     await p
       .locator(".background-track")
@@ -188,6 +209,8 @@ try {
       .click();
     await p.locator("iframe").waitFor({ state: "detached" });
     await p.locator(".now").getByText(target, { exact: true }).waitFor();
+    await p.locator('[title="Next"]').click();
+    await p.locator(".now").getByText("Rap mix0", { exact: true }).waitFor();
     await p.locator('[title="Pause"]').click();
   }
   await p.locator("nav").getByText("Home").click();

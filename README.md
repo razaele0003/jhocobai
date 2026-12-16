@@ -15,6 +15,12 @@
 
 The Android app uses the same responsive interface shown here. These previews were captured in a mobile browser. Select any phone screen to view it full size.
 
+## Search and autoplay
+
+All music includes Apple Music results from the Philippine store. Select a cover to open the official embedded player, or follow the link to Apple Music. Full playback depends on account and regional availability. These results stay separate from the downloadable catalog.
+
+Audio advances through the queue automatically unless Repeat One is enabled. Starting a single search result or switching from a video to audio adds available related tracks to the queue. YouTube plays subsequent results through its visible embedded playlist, subject to browser playback settings.
+
 ## Favorites and MP3 conversion
 
 Tap a star on a song or a YouTube video to keep it in **Library > Favorites** on this device. Existing likes appear there automatically. Video favorites are bookmarks and still require internet access. In Search, a cloud identifies a streaming-only track. If the video search service is unavailable, retry or open the search on YouTube.

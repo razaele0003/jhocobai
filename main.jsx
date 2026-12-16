@@ -94,6 +94,9 @@ function App() {
     [lists, save] = saved("playlists", []),
     [recent, log] = saved("recent", []);
   const [favoriteVideos, saveVideos] = saved("favorite-videos", []);
+  const [appleSongs, setAppleSongs] = useState([]);
+  const [applePlayer, setApplePlayer] = useState(null);
+  const [upcomingVideos, setUpcomingVideos] = useState([]);
   const [videoState, setVideoState] = useState("");
   const [videoRetry, retryVideo] = useState(0);
   const [conversion, setConversion] = useState("");
@@ -630,8 +633,36 @@ function App() {
       });
     return () => controller.abort();
   }, [term, page, retry, offlineMode, videoRetry]);
+  useEffect(() => {
+    setAppleSongs([]);
+    setApplePlayer(null);
+    if (offlineMode || page !== "Search" || !term || downloadsOnly) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ q: term });
+    fetch((import.meta.env.VITE_API_ORIGIN || "") + "/api/apple?" + params, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8500)]),
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => {
+        if (!controller.signal.aborted && Array.isArray(data))
+          setAppleSongs(data);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [page, term, offlineMode, downloadsOnly, retry]);
   const audioOption = video && term ? audioForSearch(tracks, term) : null;
   function openVideo(id) {
+    setApplePlayer(null);
+    const at = shownVideos.findIndex((t) => t.id === id);
+    setUpcomingVideos(
+      at < 0
+        ? []
+        : shownVideos
+            .slice(at + 1)
+            .concat(shownVideos.slice(0, at))
+            .map((t) => t.id)
+            .filter((id) => /^[\w-]{11}$/.test(id)),
+    );
     webRequest.current?.abort();
     if (!android) audio.current.onerror = null;
     pause();
@@ -668,6 +699,20 @@ function App() {
   }
   function start(i, songs = rows) {
     if (!songs[i]) return;
+    setApplePlayer(null);
+    // A single search match still needs a queue when it ends in the background.
+    if (songs.length === 1 && (page === "Search" || home) && !offlineMode) {
+      const selected = songs[0];
+      const pool = [...related, ...tracks, ...(cachedHome || []), ...recent];
+      const more = new Map();
+      for (const t of pool) {
+        const next = downloadsOnly || home ? downloadSource(t) : t;
+        if (!next || next.id === selected.id || more.has(next.id)) continue;
+        more.set(next.id, next);
+        if (more.size === 20) break;
+      }
+      songs = [selected, ...more.values()];
+    }
     if (android) {
       songs = songs.map((t) =>
         offline(t) ? t : t.alternates?.find(offline) || t,
@@ -727,6 +772,7 @@ function App() {
   function resume() {
     watch("");
     fail("");
+    setApplePlayer(null);
     if (android) return control("play");
     audio.current.play().catch((e) => {
       if (e.name !== "AbortError" && !audio.current.error)
@@ -1089,7 +1135,10 @@ function App() {
                   src={
                     "https://www.youtube.com/embed/" +
                     video +
-                    "?autoplay=1&playsinline=1"
+                    "?autoplay=1&playsinline=1" +
+                    (upcomingVideos.length
+                      ? "&playlist=" + upcomingVideos.join(",")
+                      : "")
                   }
                   allow="autoplay; encrypted-media; fullscreen"
                   allowFullScreen
@@ -1170,6 +1219,60 @@ function App() {
                       </section>
                     ))}
                   </div>
+                  {appleSongs.length > 0 && (
+                    <>
+                      <h3>Apple Music</h3>
+                      <div className="apple-results">
+                        {appleSongs.map((song) => (
+                          <section key={song.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                webRequest.current?.abort();
+                                pause();
+                                watch("");
+                                setApplePlayer(song);
+                              }}
+                            >
+                              <img
+                                loading="lazy"
+                                src={song.image || "/icon.svg"}
+                                alt=""
+                              />
+                              <strong>{song.title}</strong>
+                              <span>{song.artist}</span>
+                            </button>
+                            <a
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              href={song.url}
+                            >
+                              Open in Apple Music
+                            </a>
+                          </section>
+                        ))}
+                      </div>
+                      {applePlayer && (
+                        <section className="apple-player">
+                          <button onClick={() => setApplePlayer(null)}>
+                            <X /> Close Apple Music
+                          </button>
+                          <iframe
+                            title={"Apple Music - " + applePlayer.title}
+                            src={applePlayer.url.replace(
+                              "https://music.apple.com/",
+                              "https://embed.music.apple.com/",
+                            )}
+                            allow="autoplay; encrypted-media"
+                          />
+                        </section>
+                      )}
+                      <small>
+                        Previews and full playback depend on your region and
+                        Apple Music subscription.
+                      </small>
+                    </>
+                  )}
                   <h3>Songs</h3>
                 </section>
               )}
