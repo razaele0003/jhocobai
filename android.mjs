@@ -7,15 +7,25 @@ const existing = readFileSync(manifest, "utf8");
 const version = JSON.parse(readFileSync("package.json", "utf8")).version;
 const buildNumber = Number(process.env.GITHUB_RUN_NUMBER || 1);
 const rootGradle = "android/build.gradle";
-const root = readFileSync(rootGradle, "utf8");
+let root = readFileSync(rootGradle, "utf8");
 if (!root.includes("com.chaquo.python:gradle:"))
-  writeFileSync(
-    rootGradle,
-    root.replace(
-      "dependencies {",
-      'dependencies {\n        classpath "com.chaquo.python:gradle:17.2.0"',
-    ),
+  root = root.replace(
+    "dependencies {",
+    'dependencies {\n        classpath "com.chaquo.python:gradle:17.2.0"',
   );
+if (!root.includes("details.requested.name.startsWith('kotlin-stdlib')"))
+  root = root.replace(
+    "allprojects {",
+    `allprojects {
+    configurations.all {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'org.jetbrains.kotlin' && details.requested.name.startsWith('kotlin-stdlib')) {
+                details.useVersion '1.8.22'
+            }
+        }
+    }`,
+  );
+writeFileSync(rootGradle, root);
 let app = readFileSync(gradle, "utf8");
 if (!app.includes("com.chaquo.python")) {
   app = app

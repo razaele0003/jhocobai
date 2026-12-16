@@ -1139,3 +1139,299 @@ header {
   text-overflow: ellipsis;
   overflow: hidden;
 }
+
+.brazil-trigger {
+  position: fixed;
+  right: 12px;
+  bottom: calc(var(--bottom) + 16px);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px 5px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #272038e6, #14121de6);
+  border: 1px solid #c3a5ff44;
+  box-shadow:
+    0 10px 26px #00000080,
+    0 0 0 1px #ffffff0d inset;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition:
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.28s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.brazil-trigger:hover,
+.brazil-trigger:focus-visible {
+  background: linear-gradient(160deg, #32284ae8, #1a1628eb);
+  border-color: var(--purple);
+  transform: translateY(-4px) scale(1.04);
+  box-shadow:
+    0 14px 32px #00000099,
+    0 0 18px #c3a5ff40;
+}
+.brazil-trigger.away {
+  transform: translateX(135%);
+  opacity: 0;
+  pointer-events: none;
+}
+.brazil-trigger img {
+  width: 48px;
+  height: 76px;
+  object-fit: contain;
+  object-position: bottom center;
+  background: transparent;
+  border-radius: 0;
+  filter: drop-shadow(0 4px 8px #00000088);
+}
+.brazil-trigger span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #e7dbff;
+  line-height: 1;
+}
+
+.brazil-stage {
+  position: fixed;
+  inset: 0 0 var(--bottom) 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.brazil-actor {
+  position: relative;
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
+}
+.brazil-stage.entering .brazil-actor {
+  animation: brazil-walk-in 1.1s cubic-bezier(0.22, 0.88, 0.32, 1) forwards;
+}
+.brazil-stage.dancing .brazil-actor {
+  transform: translateX(0) scale(1);
+}
+.brazil-stage.exiting .brazil-actor {
+  animation: brazil-walk-out 0.95s cubic-bezier(0.55, 0.08, 0.78, 0.92) forwards;
+}
+
+.brazil-gait {
+  position: relative;
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: transparent !important;
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+.brazil-stage.entering .brazil-gait {
+  animation: brazil-stride-in 1.1s ease-in-out forwards;
+}
+.brazil-stage.dancing .brazil-figure {
+  animation: brazil-groove 0.6s ease-in-out infinite;
+}
+.brazil-stage.exiting .brazil-gait {
+  animation: brazil-stride-out 0.95s ease-in-out forwards;
+}
+
+.brazil-figure {
+  display: block;
+  width: auto;
+  height: clamp(270px, 56dvh, 470px);
+  max-width: 82vw;
+  object-fit: contain;
+  object-position: bottom center;
+  background: transparent;
+  border-radius: 0;
+  filter: drop-shadow(0 16px 24px #00000099);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.brazil-shadow {
+  position: absolute;
+  bottom: 4px;
+  width: 58%;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #05030cc8 0%, #05030c55 52%, transparent 74%);
+  filter: blur(4px);
+  pointer-events: none;
+}
+.brazil-stage.dancing .brazil-shadow {
+  animation: brazil-shadow-pulse 0.6s ease-in-out infinite;
+}
+
+.brazil-aura {
+  position: absolute;
+  bottom: -6px;
+  width: 88%;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    #00e67655 0%,
+    #ffdf0044 38%,
+    #c3a5ff38 64%,
+    transparent 80%
+  );
+  filter: blur(10px);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+.brazil-stage.dancing .brazil-aura {
+  opacity: 1;
+  animation: brazil-aura-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes brazil-walk-in {
+  0% {
+    transform: translateX(calc(50vw + 160px)) scale(0.84);
+    opacity: 0.25;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes brazil-walk-out {
+  0% {
+    transform: translateX(0) scale(1);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(calc(50vw + 180px)) scale(0.84);
+    opacity: 0;
+  }
+}
+
+@keyframes brazil-stride-in {
+  0% {
+    transform: translateY(0) rotate(-6deg) scaleX(0.98);
+  }
+  14% {
+    transform: translateY(-16px) rotate(-3deg) scaleX(1.01);
+  }
+  28% {
+    transform: translateY(0) rotate(-6deg) scaleY(0.97);
+  }
+  42% {
+    transform: translateY(-15px) rotate(-2deg) scaleX(1.01);
+  }
+  56% {
+    transform: translateY(0) rotate(-5deg) scaleY(0.97);
+  }
+  70% {
+    transform: translateY(-13px) rotate(-2deg);
+  }
+  84% {
+    transform: translateY(0) rotate(-3deg) scaleY(0.98);
+  }
+  94% {
+    transform: translateY(-4px) rotate(0deg);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes brazil-stride-out {
+  0% {
+    transform: translateY(0) rotate(0deg);
+  }
+  16% {
+    transform: translateY(-14px) rotate(4deg);
+  }
+  34% {
+    transform: translateY(0) rotate(6deg) scaleY(0.97);
+  }
+  52% {
+    transform: translateY(-15px) rotate(4deg);
+  }
+  70% {
+    transform: translateY(0) rotate(6deg) scaleY(0.97);
+  }
+  86% {
+    transform: translateY(-13px) rotate(4deg);
+  }
+  100% {
+    transform: translateY(0) rotate(5deg);
+  }
+}
+
+@keyframes brazil-groove {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-5px) scale(1.015);
+  }
+}
+
+@keyframes brazil-shadow-pulse {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scaleX(0.88);
+    opacity: 0.65;
+  }
+}
+
+@keyframes brazil-aura-pulse {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .brazil-trigger {
+    right: 8px;
+    bottom: calc(var(--bottom) + 12px);
+    padding: 5px 6px 4px;
+    border-radius: 15px;
+  }
+  .brazil-trigger img {
+    width: 38px;
+    height: 60px;
+  }
+  .brazil-figure {
+    height: clamp(230px, 46dvh, 360px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brazil-stage.entering .brazil-gait,
+  .brazil-stage.dancing .brazil-figure,
+  .brazil-stage.exiting .brazil-gait,
+  .brazil-stage.dancing .brazil-shadow,
+  .brazil-stage.dancing .brazil-aura {
+    animation: none;
+  }
+}

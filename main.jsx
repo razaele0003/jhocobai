@@ -38,6 +38,7 @@ import {
 } from "./streams.js";
 import { audioQueue } from "./audioQueue.js";
 import VideoPlayer from "./VideoPlayer.jsx";
+import BrazilDance from "./BrazilDance.jsx";
 import {
   matchReleases,
   chartRecording,
@@ -2026,6 +2027,7 @@ function App() {
           </section>
         </div>
       )}
+      <BrazilDance />
       {error && (
         <button className="toast" onClick={() => fail("")}>
           {error}
