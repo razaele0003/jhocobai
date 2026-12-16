@@ -73,7 +73,8 @@ export default function VideoPlayer({
     enablejsapi: "1",
     origin: location.origin,
   });
-  if (upcoming.length) params.set("playlist", upcoming.join(","));
+  // With a playlist, YouTube starts at its first ID even when the URL names a video.
+  if (upcoming.length) params.set("playlist", [video, ...upcoming].join(","));
   return (
     <div className="video-frame">
       <iframe

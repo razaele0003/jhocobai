@@ -217,7 +217,10 @@ try {
     await p.getByText("Try a preview instead").click();
     await p.locator('iframe[src^="https://embed.music.apple.com/"]').waitFor();
     await p.locator(".play-video").first().click();
-    await p.locator('iframe[src*="playlist=lmnopqrstuv"]').waitFor();
+    const playlist = new URL(
+      await p.locator('iframe[title="YouTube"]').getAttribute("src"),
+    ).searchParams.get("playlist");
+    assert.equal(playlist, "abcdefghijk,lmnopqrstuv");
     await p.locator("iframe").waitFor();
     assert.equal(await p.locator(".background-track").count(), 0);
     await p.getByText("Close video").click();
