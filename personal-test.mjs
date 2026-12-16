@@ -59,6 +59,21 @@ try {
   await p.route("https://archive.org/advancedsearch.php*", (r) =>
     r.fulfill({ json: { response: { docs: [] } } }),
   );
+  let appleCalls = 0;
+  await p.route("**/api/apple?*", (r) =>
+    r.fulfill({
+      json: [
+        { id: 1, title: "Original", artist: "Sun", released: "2020-03-01" },
+        {
+          id: 2,
+          title: "New version " + ++appleCalls,
+          artist: "Sun",
+          released: "2026-01-01",
+        },
+      ],
+    }),
+  );
+  await p.clock.install();
   await p.route("**/api/youtube?*", (r) => r.fulfill({ json: [] }));
   await p.route("https://api.audius.co/**", (r) => {
     const q = new URL(r.request().url()).searchParams.get("query");
@@ -81,6 +96,19 @@ try {
   await input.fill("solar");
   await input.press("Enter");
   await p.locator(".song").getByText("Solar", { exact: true }).waitFor();
+  await p.getByText("Newest first").click();
+  await p
+    .locator(".apple-results strong")
+    .first()
+    .getByText("New version 1")
+    .waitFor();
+  await p.clock.fastForward(901000);
+  await p
+    .locator(".apple-results strong")
+    .first()
+    .getByText("New version 2")
+    .waitFor();
+  assert.equal(appleCalls, 2);
   await p.locator("nav").getByText("Home").click();
   await p.locator(".cards").getByText("Solar", { exact: true }).waitFor();
   assert.equal(

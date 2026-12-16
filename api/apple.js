@@ -8,7 +8,7 @@ export default async function handler(req, res) {
     term,
     entity: "song",
     country: "PH",
-    limit: "12",
+    limit: "50",
   });
   try {
     const response = await fetch("https://itunes.apple.com/search?" + params, {
@@ -28,12 +28,13 @@ export default async function handler(req, res) {
         id: t.trackId,
         title: t.trackName,
         artist: t.artistName,
+        released: t.releaseDate?.slice(0, 10),
         url: t.trackViewUrl,
         image: /^https:\/\/is\d+[^/]*\.mzstatic\.com\//.test(t.artworkUrl100)
           ? t.artworkUrl100
           : null,
       }));
-    res.setHeader("Cache-Control", "public, s-maxage=3600");
+    res.setHeader("Cache-Control", "public, s-maxage=900");
     return res.json(songs);
   } catch {
     return res.status(502).json({ error: "Apple Music unavailable" });

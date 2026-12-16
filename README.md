@@ -17,7 +17,7 @@ The Android app uses the same responsive interface shown here. These previews we
 
 ## Search and autoplay
 
-All music includes Apple Music results from the Philippine store. Select a cover to open the official embedded player, or follow the link to Apple Music. Full playback depends on account and regional availability. These results stay separate from the downloadable catalog.
+All music includes up to 50 Apple Music matches from the Philippine store. Select **Newest first** to sort those matches by release date. Visible Home and Search catalogs refresh every 15 minutes and on return after that interval. Refresh pauses while an embedded player is open. Select a cover to open the official embedded player, or follow the link to Apple Music. Full playback depends on account and regional availability. These results stay separate from the downloadable catalog.
 
 Audio advances through the queue automatically unless Repeat One is enabled. Starting a single search result or switching from a video to audio adds available related tracks to the queue. YouTube plays subsequent results through its visible embedded playlist, subject to browser playback settings.
 

@@ -94,6 +94,7 @@ function App() {
     [lists, save] = saved("playlists", []),
     [recent, log] = saved("recent", []);
   const [favoriteVideos, saveVideos] = saved("favorite-videos", []);
+  const [newest, setNewest] = saved("apple-newest", false);
   const [appleSongs, setAppleSongs] = useState([]);
   const [applePlayer, setApplePlayer] = useState(null);
   const [upcomingVideos, setUpcomingVideos] = useState([]);
@@ -159,6 +160,25 @@ function App() {
     };
   }, []);
   const offlineMode = android && !connected;
+  const [refreshTick, refreshCatalog] = useState(0);
+  const lastScope = useRef("");
+  useEffect(() => {
+    if (!connected || (!home && page !== "Search") || video || applePlayer)
+      return;
+    const period = 15 * 60 * 1000;
+    let checked = Date.now();
+    function check() {
+      if (document.hidden || Date.now() - checked < period) return;
+      checked = Date.now();
+      refreshCatalog((n) => n + 1);
+    }
+    const timer = setInterval(check, period);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [connected, home, page, term, genre, video, applePlayer]);
   const offlineHome = offlineMode && home;
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState("");
@@ -188,7 +208,7 @@ function App() {
         /* Keep the local mix when the genre lookup is unavailable. */
       });
     return () => controller.abort();
-  }, [relatedGenre]);
+  }, [relatedGenre, refreshTick]);
   const picks = useMemo(
     () =>
       personalized
@@ -541,7 +561,10 @@ function App() {
       genre === "All"
         ? shelf.find((entry) => entry.key === term.toLowerCase())?.songs
         : null;
-    setTracks(cached || []);
+    const scope = JSON.stringify([page, term, genre, restrictCatalog, retry]);
+    const refreshing = scope === lastScope.current && results.length > 0;
+    lastScope.current = scope;
+    if (!refreshing) setTracks(cached || []);
     message("Loading music…");
     async function load() {
       const songs = await catalog(
@@ -551,12 +574,14 @@ function App() {
         30,
         restrictCatalog,
         (partial) => {
+          if (refreshing) return;
           setTracks(partial);
           if (genre === "All" && term && partial.length)
             setShelf((old) => updateShelf(old, term, partial));
         },
       );
       if (controller.signal.aborted) return;
+      if (refreshing && !songs.length) return;
       setTracks(songs);
       if (songs.length) {
         const fresh = new Map(
@@ -592,7 +617,7 @@ function App() {
         message("Could not load music. Check your connection and retry.");
     });
     return () => controller.abort();
-  }, [term, genre, page, retry, offlineMode, restrictCatalog]);
+  }, [term, genre, page, retry, offlineMode, restrictCatalog, refreshTick]);
   useEffect(() => {
     const hide = () => {
       if (document.hidden) watch("");
@@ -603,6 +628,8 @@ function App() {
   useEffect(() => {
     setVideos([]);
     setVideoState("");
+  }, [page, term, offlineMode]);
+  useEffect(() => {
     if (offlineMode || page !== "Search" || !term) return;
     const origin = import.meta.env.VITE_API_ORIGIN || "";
     if (android && !origin) {
@@ -632,24 +659,26 @@ function App() {
         if (!controller.signal.aborted) setVideoState("unavailable");
       });
     return () => controller.abort();
-  }, [term, page, retry, offlineMode, videoRetry]);
+  }, [term, page, retry, offlineMode, videoRetry, refreshTick]);
   useEffect(() => {
     setAppleSongs([]);
     setApplePlayer(null);
+  }, [page, term, offlineMode, downloadsOnly, retry]);
+  useEffect(() => {
     if (offlineMode || page !== "Search" || !term || downloadsOnly) return;
     const controller = new AbortController();
     const params = new URLSearchParams({ q: term });
     fetch((import.meta.env.VITE_API_ORIGIN || "") + "/api/apple?" + params, {
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8500)]),
     })
-      .then((r) => (r.ok ? r.json() : []))
+      .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!controller.signal.aborted && Array.isArray(data))
           setAppleSongs(data);
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [page, term, offlineMode, downloadsOnly, retry]);
+  }, [page, term, offlineMode, downloadsOnly, retry, refreshTick]);
   const audioOption = video && term ? audioForSearch(tracks, term) : null;
   function openVideo(id) {
     setApplePlayer(null);
@@ -1221,9 +1250,24 @@ function App() {
                   </div>
                   {appleSongs.length > 0 && (
                     <>
-                      <h3>Apple Music</h3>
+                      <section className="shelf-heading">
+                        <h3>Apple Music</h3>
+                        <button
+                          aria-pressed={newest}
+                          onClick={() => setNewest(!newest)}
+                        >
+                          {newest ? "Best match" : "Newest first"}
+                        </button>
+                      </section>
                       <div className="apple-results">
-                        {appleSongs.map((song) => (
+                        {(newest
+                          ? [...appleSongs].sort((a, b) =>
+                              (b.released || "").localeCompare(
+                                a.released || "",
+                              ),
+                            )
+                          : appleSongs
+                        ).map((song) => (
                           <section key={song.id}>
                             <button
                               type="button"
@@ -1241,6 +1285,7 @@ function App() {
                               />
                               <strong>{song.title}</strong>
                               <span>{song.artist}</span>
+                              {song.released && <small>{song.released}</small>}
                             </button>
                             <a
                               target="_blank"

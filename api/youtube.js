@@ -29,7 +29,7 @@
       error: "YouTube search unavailable. Paste a video link instead.",
     });
   const { items } = await response.json();
-  res.setHeader("Cache-Control", "public, s-maxage=3600");
+  res.setHeader("Cache-Control", "public, s-maxage=900");
   res.json(
     items.map(({ id, snippet: s }) => ({
       id: id.videoId,
