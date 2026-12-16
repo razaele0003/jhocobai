@@ -45,18 +45,18 @@ import {
   matchesLibrary,
   playbackVideos,
 } from "./recordings.js";
+import { catalog, downloadUrl, streamRoutes } from "./catalog.js";
 
 const android = Capacitor.getPlatform() === "android";
 
 const GENRES = [
-  "Pop",
-  "OPM",
-  "Hip-Hop",
-  "R&B",
-  "K-Pop",
-  "Rock",
-  "Latin",
+  "All",
   "Electronic",
+  "Hip-Hop/Rap",
+  "Pop",
+  "House",
+  "Rock",
+  "Jazz",
 ];
 
 const time = (n) =>
@@ -98,7 +98,9 @@ function videoId(q) {
 function providerLabel(t) {
   if (!t) return "YouTube Music";
   if (t.id?.startsWith("local:")) return "On device";
-  return "YouTube Music";
+  if (t.id?.startsWith("yt:")) return "YouTube Music";
+  if (t.id?.startsWith("openverse:")) return "Openverse";
+  return "Audius";
 }
 
 function normalizeClip(t) {
@@ -113,6 +115,9 @@ function normalizeClip(t) {
 function App() {
   const [page, go] = useState("Home");
   const [term, submit] = useState("");
+  const [genre, filter] = useState("All");
+  const [tracks, setTracks] = useState([]);
+  const [status, message] = useState("Loading music…");
   const [likes, like] = saved("likes", []);
   const [lists, save] = saved("playlists", []);
   const [recent, log] = saved("recent", []);
@@ -161,6 +166,29 @@ function App() {
   const offlineMode = android && !connected;
   const offlineHome = offlineMode && home;
   const offline = (t) => downloads.some((d) => d.id === t.id);
+
+  // Classic v1.0.0 Audius v1 + Openverse v1 direct-audio catalog on Home and Search.
+  useEffect(() => {
+    if (!home && page !== "Search") return;
+    if (offlineMode) {
+      message("You're offline. Open Downloads to play saved songs.");
+      return;
+    }
+    const controller = new AbortController();
+    setTracks([]);
+    message("Loading music…");
+    catalog(term, genre, controller.signal)
+      .then((songs) => {
+        if (controller.signal.aborted) return;
+        setTracks(songs);
+        message(songs.length ? "" : "No matching audio tracks.");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          message("Could not load Audius/Openverse tracks right now.");
+      });
+    return () => controller.abort();
+  }, [term, genre, page, retry, offlineMode, refreshTick]);
 
   useEffect(() => {
     const changed = () => setConnected(navigator.onLine);
@@ -482,14 +510,11 @@ function App() {
   function start(i, songs = rows) {
     if (!songs[i]) return;
     const selected = songs[i];
-    if (!android && !selected.id.startsWith("local:") && !selected.stream) {
+    if (!android && selected.id.startsWith("yt:")) {
       const clips = songs
-        .filter((t) => !t.id.startsWith("local:"))
+        .filter((t) => t.id.startsWith("yt:"))
         .map(normalizeClip);
-      const cleanId = selected.id.startsWith("yt:")
-        ? selected.id.slice(3)
-        : selected.id;
-      return openVideo(cleanId, null, clips, true);
+      return openVideo(selected.id.slice(3), null, clips, true);
     }
     if (offlineMode) {
       songs = songs.filter(offline);
@@ -511,8 +536,17 @@ function App() {
       });
     }
     const a = audio.current;
-    if (selected.stream) {
-      a.src = selected.stream;
+    const routes = streamRoutes(selected);
+    const first = routes.shift();
+    a.onerror = () => {
+      if (routes.length) {
+        a.src = routes.shift();
+        resume();
+      } else fail("Stream unavailable. Try another track.");
+    };
+    if (first) {
+      if (a.src !== first || a.error) a.src = first;
+      else if (a.currentTime > 0) a.currentTime = 0;
       resume();
     }
   }
@@ -544,6 +578,7 @@ function App() {
     input.current?.reset(p === "Search");
     watch("");
     submit("");
+    filter("All");
     fail("");
     document.querySelector("main").scrollTop = 0;
   }
@@ -651,11 +686,11 @@ function App() {
       {
         Favorites: likes,
         Recent: recent,
-        Search: savedMatches,
+        Search: [...savedMatches, ...tracks],
         Queue: queue,
         Downloads: downloads,
       }[page] ??
-      []);
+      tracks);
   const rows = offlineMode
     ? page === "Search"
       ? term
@@ -817,11 +852,17 @@ function App() {
               </p>
               <button
                 className="primary"
-                disabled={offlineHome ? !downloads.length : !chart?.length}
+                disabled={
+                  offlineHome
+                    ? !downloads.length
+                    : !tracks.length && !chart?.length
+                }
                 onClick={() =>
                   offlineHome
                     ? start(0, downloads)
-                    : chart?.length && openVideo(chart[0].id, null, chart)
+                    : tracks.length
+                      ? start(0, tracks)
+                      : chart?.length && openVideo(chart[0].id, null, chart)
                 }
               >
                 <Play fill="currentColor" />
@@ -831,7 +872,11 @@ function App() {
             {!offlineHome && (
               <div className="chips">
                 {GENRES.map((g) => (
-                  <button key={g} onClick={() => searchFor(g + " latest hits")}>
+                  <button
+                    className={genre === g ? "chosen" : ""}
+                    key={g}
+                    onClick={() => filter(g)}
+                  >
                     {g}
                   </button>
                 ))}
@@ -871,13 +916,15 @@ function App() {
             favorite={favorite}
           />
         )}
-        {!home && (
-          <h2>
-            {offlineMode && page === "Search"
+        <h2>
+          {home
+            ? offlineHome
+              ? "Saved songs"
+              : "Top tracks"
+            : offlineMode && page === "Search"
               ? "Search downloads"
               : list?.name || (page === "Search" && term ? term : page)}
-          </h2>
-        )}
+        </h2>
         {page === "Library" ? (
           <div className="library">
             {nav("Favorites", Star)}
@@ -1007,6 +1054,19 @@ function App() {
                     </span>
                   </div>
                 </button>
+                {!android && downloadUrl(t) && (
+                  <a
+                    className="track-download"
+                    href={downloadUrl(t)}
+                    download
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Download song"
+                    aria-label={"Download " + t.title}
+                  >
+                    <Download />
+                  </a>
+                )}
                 {android && offline(t) && (
                   <button
                     type="button"
@@ -1211,7 +1271,7 @@ function App() {
               </label>
             </div>
             <div className="tools">
-              {current && !current.id.startsWith("local:") && (
+              {current && current.id.startsWith("yt:") && (
                 <button
                   title="Start Smart Radio"
                   disabled={radioLoading}

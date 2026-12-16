@@ -84,6 +84,28 @@ try {
     };
   });
 
+  await p.route("https://api.audius.co/**", (r) =>
+    r.fulfill({
+      json: {
+        data: [
+          {
+            id: "audius01",
+            title: "Direct Track",
+            user: { name: "Audius Artist" },
+            duration: 195,
+            is_streamable: true,
+            is_stream_gated: false,
+            is_downloadable: true,
+            is_download_gated: false,
+          },
+        ],
+      },
+    }),
+  );
+  await p.route("https://api.openverse.org/**", (r) =>
+    r.fulfill({ json: { results: [] } }),
+  );
+
   await p.route("**/api/charts?*", (r) =>
     r.fulfill({
       json: {

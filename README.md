@@ -7,8 +7,8 @@
 
 Jhocobai uses a single clean mainstream music pipeline:
 
-1. **Primary catalog — YouTube Music** (`ytmusicCatalog.js`): Powers global & regional charts, latest releases, song search, live search suggestions, and **Smart Radio** (`RDAMVM` endless related queues) with album artwork — the same open-source catalog approach used by Metrolist and SimpMusic.
-2. **Fallback — YouTube Data API v3** (`youtubeCatalog.js`): Automatically takes over for search, pagination, artist channels, or regional charts if the primary catalog is unavailable (when `YOUTUBE_API_KEY` is configured on Vercel).
+1. **YouTube Music (`ytmusicCatalog.js`) + YouTube Data API v3 fallback (`youtubeCatalog.js`)**: Powers global & regional charts, latest releases, mainstream song search, live autocomplete suggestions, and **Smart Radio** (`RDAMVM` endless related mixes).
+2. **Classic v1.0.0 direct audio (`catalog.js`)**: Audius v1 (primary + mirror) with Openverse v1 fallback for instant direct `<audio>` streaming, genre-filtered Top tracks, and artist-enabled downloads.
 3. **Synced lyrics — LRCLIB** (`Lyrics.jsx`): Uses the free, open-source [LRCLIB](https://lrclib.net/) API for time-synced (`.lrc`) and plain lyrics right inside the player.
 4. **Background playback on Android**: The APK uses Android's Media3 `MediaSessionService` (`ExoPlayer`) so songs keep playing with the screen locked, with lock-screen media controls, auto-play next track, shuffle, repeat, and a home-screen widget.
 5. **Offline & local tools**: Import local audio files on Android (**Library > Downloads > Import from phone**), or convert local video/audio files to MP3 on-device (**Library > Convert file to MP3**).
