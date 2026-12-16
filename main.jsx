@@ -28,7 +28,13 @@ import { Capacitor } from "@capacitor/core";
 import "./style.css";
 import Discover from "./Discover.jsx";
 import ReleaseResults from "./ReleaseResults.jsx";
-import { matchReleases, matchesLibrary, sameAudio } from "./recordings.js";
+import VideoPlayer from "./VideoPlayer.jsx";
+import {
+  matchReleases,
+  matchesLibrary,
+  sameAudio,
+  playbackVideos,
+} from "./recordings.js";
 import {
   catalog,
   downloadUrl,
@@ -98,7 +104,13 @@ function App() {
   const [newest, setNewest] = saved("apple-newest", false);
   const [deezerSongs, setDeezerSongs] = useState([]);
   const [appleSongs, setAppleSongs] = useState([]);
-  const [applePlayer, setApplePlayer] = useState(null);
+  const [embed, setEmbed] = useState(null);
+  const [resolving, setResolving] = useState("");
+  const resolveRequest = useRef(null);
+  const videoController = useRef(null);
+  const [videoPlayback, setVideoPlayback] = useState({});
+  const [releaseSession, setReleaseSession] = useState(null);
+  const [embedError, setEmbedError] = useState(false);
   const [upcomingVideos, setUpcomingVideos] = useState([]);
   const [videoState, setVideoState] = useState("");
   const [videoRetry, retryVideo] = useState(0);
@@ -165,8 +177,7 @@ function App() {
   const [refreshTick, refreshCatalog] = useState(0);
   const lastScope = useRef("");
   useEffect(() => {
-    if (!connected || (!home && page !== "Search") || video || applePlayer)
-      return;
+    if (!connected || (!home && page !== "Search") || video || embed) return;
     const period = 15 * 60 * 1000;
     let checked = Date.now();
     function check() {
@@ -180,7 +191,7 @@ function App() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [connected, home, page, term, genre, video, applePlayer]);
+  }, [connected, home, page, term, genre, video, embed]);
   const offlineHome = offlineMode && home;
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState("");
@@ -643,7 +654,10 @@ function App() {
   }, [term, genre, page, retry, offlineMode, restrictCatalog, refreshTick]);
   useEffect(() => {
     const hide = () => {
-      if (document.hidden) watch("");
+      if (document.hidden) {
+        cancelResolution();
+        watch("");
+      }
     };
     document.addEventListener("visibilitychange", hide);
     return () => document.removeEventListener("visibilitychange", hide);
@@ -686,7 +700,7 @@ function App() {
   useEffect(() => {
     setAppleSongs([]);
     setDeezerSongs([]);
-    setApplePlayer(null);
+    setEmbed(null);
   }, [page, term, offlineMode, downloadsOnly, retry]);
   useEffect(() => {
     if (offlineMode || page !== "Search" || !term || downloadsOnly) return;
@@ -719,23 +733,90 @@ function App() {
     () => matchReleases(term, appleSongs, deezerSongs, musicVideos),
     [term, appleSongs, deezerSongs, musicVideos],
   );
+  const activeId = videoPlayback.id || video;
+  const activeClip =
+    musicVideos.find((v) => v.id === activeId) ||
+    favoriteVideos.find((v) => v.id === activeId) ||
+    releaseSession?.clips.find((v) => v.id === activeId);
   const playingRelease =
-    video && matches.releases.find((song) => song.video?.id === video);
+    video &&
+    (releaseSession?.clips.some((v) => v.id === activeId)
+      ? releaseSession.song
+      : matches.releases.find((song) => song.video?.id === activeId));
   const audioOption =
     playingRelease && searchRows.find((t) => sameAudio(playingRelease, t));
-  function openApple(song) {
+
+  function cancelResolution() {
+    resolveRequest.current?.abort();
+    resolveRequest.current = null;
+    setResolving("");
+  }
+  useEffect(() => {
+    cancelResolution();
+    return () => resolveRequest.current?.abort();
+  }, [term, page, downloadsOnly, retry, offlineMode]);
+
+  function openPreview(song, service) {
+    cancelResolution();
     webRequest.current?.abort();
+    if (!android) audio.current.onerror = null;
     pause();
     watch("");
-    setApplePlayer(song);
+    setEmbed({ song, service });
     document.querySelector("main").scrollTop = 0;
   }
-  function openVideo(id) {
-    setApplePlayer(null);
+  function previewAvailable(song) {
+    if (song.apple) openPreview(song, "Apple Music");
+    else if (song.deezer) openPreview(song, "Deezer");
+    else fail("This recording is currently unavailable.");
+  }
+  async function playRelease(song, audioTrack) {
+    cancelResolution();
+    if (audioTrack) return start(0, [audioTrack]);
+    let clips = playbackVideos(song, musicVideos);
+    if (!clips.length) {
+      const request = new AbortController();
+      resolveRequest.current = request;
+      setResolving(song.key);
+      const q = (song.artist + " " + song.title).trim();
+      try {
+        const params = new URLSearchParams({
+          q,
+          client: android ? "android" : "web",
+        });
+        const response = await fetch(
+          (import.meta.env.VITE_API_ORIGIN || "") + "/api/youtube?" + params,
+          {
+            signal: AbortSignal.any([
+              request.signal,
+              AbortSignal.timeout(8500),
+            ]),
+          },
+        );
+        if (response.ok) clips = playbackVideos(song, await response.json());
+      } catch {
+        /* Keep the service player available during an outage. */
+      }
+      if (request.signal.aborted) return;
+      setResolving("");
+      resolveRequest.current = null;
+    }
+    if (clips.length) openVideo(clips[0].id, { song, clips });
+    else previewAvailable(song);
+  }
+  function openVideo(id, session = null) {
+    cancelResolution();
+    setReleaseSession(session);
+    setVideoPlayback({});
+    setEmbedError(false);
+    setEmbed(null);
     const at = shownVideos.findIndex((t) => t.id === id);
     setUpcomingVideos(
       at < 0
-        ? []
+        ? shownVideos
+            .filter((v) => v.id !== id)
+            .map((v) => v.id)
+            .filter((id) => /^[\w-]{11}$/.test(id))
         : shownVideos
             .slice(at + 1)
             .concat(shownVideos.slice(0, at))
@@ -778,7 +859,8 @@ function App() {
   }
   function start(i, songs = rows) {
     if (!songs[i]) return;
-    setApplePlayer(null);
+    cancelResolution();
+    setEmbed(null);
     // A single search match still needs a queue when it ends in the background.
     if (songs.length === 1 && (page === "Search" || home) && !offlineMode) {
       const selected = songs[0];
@@ -849,9 +931,10 @@ function App() {
     resume();
   }
   function resume() {
+    cancelResolution();
     watch("");
     fail("");
-    setApplePlayer(null);
+    setEmbed(null);
     if (android) return control("play");
     audio.current.play().catch((e) => {
       if (e.name !== "AbortError" && !audio.current.error)
@@ -1203,19 +1286,46 @@ function App() {
           </div>
         ) : (
           <>
-            {applePlayer && (
+            {embed && (
               <section className="apple-player">
-                <button onClick={() => setApplePlayer(null)}>
-                  <X /> Close Apple Music
+                <button onClick={() => setEmbed(null)}>
+                  <X /> Close {embed.service}
                 </button>
+                <strong>
+                  {embed.song.title} &middot; {embed.song.artist}
+                </strong>
+                <p>
+                  {embed.service === "Deezer"
+                    ? "Deezer preview"
+                    : "Apple Music preview. Full playback may require a subscription."}
+                </p>
                 <iframe
-                  title={"Apple Music - " + applePlayer.title}
-                  src={applePlayer.url.replace(
-                    "https://music.apple.com/",
-                    "https://embed.music.apple.com/",
-                  )}
+                  key={embed.service + embed.song.key}
+                  title={embed.service + " - " + embed.song.title}
+                  src={
+                    embed.service === "Deezer"
+                      ? "https://widget.deezer.com/widget/dark/track/" +
+                        embed.song.deezer.id
+                      : embed.song.apple.url.replace(
+                          "https://music.apple.com/",
+                          "https://embed.music.apple.com/",
+                        )
+                  }
                   allow="autoplay; encrypted-media"
                 />
+                {embed.song.apple && embed.song.deezer && (
+                  <button
+                    onClick={() =>
+                      openPreview(
+                        embed.song,
+                        embed.service === "Deezer" ? "Apple Music" : "Deezer",
+                      )
+                    }
+                  >
+                    Try {embed.service === "Deezer" ? "Apple Music" : "Deezer"}{" "}
+                    preview
+                  </button>
+                )}
               </section>
             )}
             {page === "Search" &&
@@ -1223,18 +1333,17 @@ function App() {
               !downloadsOnly &&
               !offlineMode &&
               !video &&
-              !applePlayer && (
+              !embed && (
                 <ReleaseResults
                   {...{
                     matches,
                     term,
-                    openVideo,
-                    openApple,
+                    playRelease,
+                    resolving,
                     downloadControl,
                     favorite,
                   }}
                   tracks={searchRows}
-                  playAudio={(song) => start(0, [song])}
                 />
               )}
             {video && (
@@ -1243,19 +1352,34 @@ function App() {
                   <X />
                   Close video
                 </button>
-                <iframe
-                  title="YouTube"
-                  src={
-                    "https://www.youtube.com/embed/" +
-                    video +
-                    "?autoplay=1&playsinline=1" +
-                    (upcomingVideos.length
-                      ? "&playlist=" + upcomingVideos.join(",")
-                      : "")
-                  }
-                  allow="autoplay; encrypted-media; fullscreen"
-                  allowFullScreen
+                <VideoPlayer
+                  key={video}
+                  video={video}
+                  upcoming={upcomingVideos}
+                  controller={videoController}
+                  onState={setVideoPlayback}
+                  onError={() => {
+                    const clips = releaseSession?.clips || [];
+                    const next = clips.findIndex((v) => v.id === video) + 1;
+                    if (activeId === video && clips[next])
+                      openVideo(clips[next].id, releaseSession);
+                    else setEmbedError(true);
+                  }}
                 />
+                {embedError && (
+                  <p role="status">
+                    This video cannot play here. Try another version.
+                  </p>
+                )}
+                {playingRelease &&
+                  (playingRelease.apple || playingRelease.deezer) && (
+                    <button
+                      className="preview-option"
+                      onClick={() => previewAvailable(playingRelease)}
+                    >
+                      Try a preview instead
+                    </button>
+                  )}
                 {audioOption && (
                   <div className="audio-version">
                     <button
@@ -1277,9 +1401,6 @@ function App() {
                     {downloadControl(audioOption, true)}
                   </div>
                 )}
-                <a href={"https://youtu.be/" + video} target="_blank">
-                  Open on YouTube ↗
-                </a>
               </div>
             )}
             {!offlineMode &&
@@ -1305,16 +1426,6 @@ function App() {
                             Retry videos
                           </button>
                         )}
-                        <a
-                          href={
-                            "https://www.youtube.com/results?search_query=" +
-                            encodeURIComponent(term)
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Search on YouTube
-                        </a>
                       </section>
                     )}
                   <div>
@@ -1355,7 +1466,16 @@ function App() {
                           <section key={song.id}>
                             <button
                               type="button"
-                              onClick={() => openApple(song)}
+                              onClick={() =>
+                                playRelease(
+                                  {
+                                    ...song,
+                                    apple: song,
+                                    key: "apple:" + song.id,
+                                  },
+                                  searchRows.find((t) => sameAudio(song, t)),
+                                )
+                              }
                             >
                               <img
                                 loading="lazy"
@@ -1366,13 +1486,11 @@ function App() {
                               <span>{song.artist}</span>
                               {song.released && <small>{song.released}</small>}
                             </button>
-                            <a
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              href={song.url}
-                            >
-                              Open in Apple Music
-                            </a>
+                            <small className="stream-label">
+                              {resolving === "apple:" + song.id
+                                ? "Finding stream..."
+                                : "Play in app"}
+                            </small>
                           </section>
                         ))}
                       </div>
@@ -1517,107 +1635,182 @@ function App() {
           onTimeUpdate={(e) => seek(e.target.currentTime)}
           onEnded={() => (repeat ? start(index, queue) : next(1))}
         />
-        <div className="now">
-          <Cover track={current} />
-          <div>
-            <strong>{current?.title || "Jhocobai"}</strong>
-            <span>
-              {current && android && offline(current) ? (
-                current.artist + " ? Offline"
-              ) : current ? (
-                <a
-                  href={current.source || "https://audius.co" + current.path}
-                  target="_blank"
+        {video ? (
+          <>
+            <div className="now">
+              {activeClip?.image && <img src={activeClip.image} alt="" />}
+              <div>
+                <strong>
+                  {playingRelease?.title || activeClip?.title || "YouTube"}
+                </strong>
+                <span>{activeClip?.artist || "YouTube player"}</span>
+              </div>
+              {activeClip && favorite(activeClip, true)}
+            </div>
+            <div className="transport video-transport">
+              <div>
+                <button
+                  title="Previous video"
+                  disabled={!upcomingVideos.length || !videoPlayback.ready}
+                  onClick={() => videoController.current?.previousVideo()}
                 >
-                  {current.artist} · {provider(current)}
-                  {current.stream && provider(current) !== "Jamendo"
-                    ? " · CC0"
-                    : ""}{" "}
-                  ↗
-                </a>
-              ) : (
-                "Choose a track"
-              )}
-            </span>
-          </div>
-          {current && favorite(current)}
-        </div>
-        <div className="transport">
-          <div>
-            <button
-              title="Shuffle"
-              className={shuffle ? "accent" : ""}
-              onClick={() =>
-                android
-                  ? control("shuffle", { value: !shuffle })
-                  : mix(!shuffle)
-              }
-            >
-              <Shuffle />
+                  <SkipBack fill="currentColor" />
+                </button>
+                <button
+                  className="round"
+                  title={videoPlayback.playing ? "Pause video" : "Play video"}
+                  disabled={!videoPlayback.ready}
+                  onClick={() =>
+                    videoPlayback.playing
+                      ? videoController.current?.pauseVideo()
+                      : videoController.current?.playVideo()
+                  }
+                >
+                  {videoPlayback.playing ? (
+                    <Pause fill="currentColor" />
+                  ) : (
+                    <Play fill="currentColor" />
+                  )}
+                </button>
+                <button
+                  title="Next video"
+                  disabled={!upcomingVideos.length || !videoPlayback.ready}
+                  onClick={() => videoController.current?.nextVideo()}
+                >
+                  <SkipForward fill="currentColor" />
+                </button>
+              </div>
+            </div>
+            <div className="tools">
+              <button title="Close player" onClick={() => watch("")}>
+                <X />
+              </button>
+            </div>
+          </>
+        ) : embed ? (
+          <>
+            <div className="now">
+              <div>
+                <strong>{embed.song.title}</strong>
+                <span>
+                  {embed.service} &middot; {embed.song.artist}
+                </span>
+              </div>
+            </div>
+            <button onClick={() => setEmbed(null)}>
+              <X /> Close preview
             </button>
-            <button title="Previous" onClick={() => next(-1)}>
-              <SkipBack fill="currentColor" />
-            </button>
-            <button
-              className="round"
-              title={playing ? "Pause" : "Play"}
-              disabled={!current}
-              onClick={() => (playing ? pause() : resume())}
-            >
-              {playing ? (
-                <Pause fill="currentColor" />
-              ) : (
-                <Play fill="currentColor" />
-              )}
-            </button>
-            <button title="Next" onClick={() => next(1)}>
-              <SkipForward fill="currentColor" />
-            </button>
-            <button
-              title="Repeat track"
-              className={repeat ? "accent" : ""}
-              onClick={() =>
-                android ? control("repeat", { value: !repeat }) : loop(!repeat)
-              }
-            >
-              <Repeat />
-            </button>
-          </div>
-          <label>
-            {time(pos)}
-            <input
-              aria-label="Position"
-              type="range"
-              value={pos}
-              max={current?.duration || 0}
-              onChange={(e) => {
-                if (android) control("seek", { value: +e.target.value });
-                else if (current) audio.current.currentTime = +e.target.value;
-              }}
-            />
-            {time(current?.duration || 0)}
-          </label>
-        </div>
-        <div className="tools">
-          {current && downloadControl(current, true)}
-          <button title="Queue" onClick={() => navigate("Queue")}>
-            <ListMusic />
-          </button>
-          <Volume2 />
-          <input
-            aria-label="Volume"
-            type="range"
-            defaultValue="1"
-            min="0"
-            max="1"
-            step=".01"
-            onChange={(e) =>
-              android
-                ? control("volume", { value: +e.target.value })
-                : (audio.current.volume = +e.target.value)
-            }
-          />
-        </div>
+          </>
+        ) : (
+          <>
+            <div className="now">
+              <Cover track={current} />
+              <div>
+                <strong>{current?.title || "Jhocobai"}</strong>
+                <span>
+                  {current && android && offline(current) ? (
+                    current.artist + " ? Offline"
+                  ) : current ? (
+                    <a
+                      href={
+                        current.source || "https://audius.co" + current.path
+                      }
+                      target="_blank"
+                    >
+                      {current.artist} · {provider(current)}
+                      {current.stream && provider(current) !== "Jamendo"
+                        ? " · CC0"
+                        : ""}{" "}
+                      ↗
+                    </a>
+                  ) : (
+                    "Choose a track"
+                  )}
+                </span>
+              </div>
+              {current && favorite(current)}
+            </div>
+            <div className="transport">
+              <div>
+                <button
+                  title="Shuffle"
+                  className={shuffle ? "accent" : ""}
+                  onClick={() =>
+                    android
+                      ? control("shuffle", { value: !shuffle })
+                      : mix(!shuffle)
+                  }
+                >
+                  <Shuffle />
+                </button>
+                <button title="Previous" onClick={() => next(-1)}>
+                  <SkipBack fill="currentColor" />
+                </button>
+                <button
+                  className="round"
+                  title={playing ? "Pause" : "Play"}
+                  disabled={!current}
+                  onClick={() => (playing ? pause() : resume())}
+                >
+                  {playing ? (
+                    <Pause fill="currentColor" />
+                  ) : (
+                    <Play fill="currentColor" />
+                  )}
+                </button>
+                <button title="Next" onClick={() => next(1)}>
+                  <SkipForward fill="currentColor" />
+                </button>
+                <button
+                  title="Repeat track"
+                  className={repeat ? "accent" : ""}
+                  onClick={() =>
+                    android
+                      ? control("repeat", { value: !repeat })
+                      : loop(!repeat)
+                  }
+                >
+                  <Repeat />
+                </button>
+              </div>
+              <label>
+                {time(pos)}
+                <input
+                  aria-label="Position"
+                  type="range"
+                  value={pos}
+                  max={current?.duration || 0}
+                  onChange={(e) => {
+                    if (android) control("seek", { value: +e.target.value });
+                    else if (current)
+                      audio.current.currentTime = +e.target.value;
+                  }}
+                />
+                {time(current?.duration || 0)}
+              </label>
+            </div>
+            <div className="tools">
+              {current && downloadControl(current, true)}
+              <button title="Queue" onClick={() => navigate("Queue")}>
+                <ListMusic />
+              </button>
+              <Volume2 />
+              <input
+                aria-label="Volume"
+                type="range"
+                defaultValue="1"
+                min="0"
+                max="1"
+                step=".01"
+                onChange={(e) =>
+                  android
+                    ? control("volume", { value: +e.target.value })
+                    : (audio.current.volume = +e.target.value)
+                }
+              />
+            </div>
+          </>
+        )}
       </footer>
       {adding && (
         <div className="modal">

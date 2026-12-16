@@ -104,3 +104,24 @@ try {
 console.log(
   "Artist, version, partial title, Topic channel, library and catalog fallback checks passed",
 );
+
+const lyrics = {
+  id: "lyrics",
+  title: "Maroon 5 - She Will Be Loved (Lyrics)",
+  artist: "Publisher",
+  duration: 257,
+};
+assert.equal(
+  matchReleases(song.title, [song], [], [lyrics]).top.video.id,
+  lyrics.id,
+);
+assert.equal(
+  matchReleases(song.title, [song], [], [lyrics, video]).top.video.id,
+  video.id,
+);
+for (const v of [
+  { ...lyrics, duration: 240 },
+  { ...lyrics, title: "Maroon 5 - She Will Be Loved (Cover)" },
+  { ...lyrics, title: "She Will Be Loved" },
+])
+  assert.equal(matchReleases(song.title, [song], [], [v]).top.video, undefined);

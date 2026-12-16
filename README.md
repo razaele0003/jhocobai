@@ -19,10 +19,10 @@ The Android app uses the same responsive interface shown here. These previews we
 
 **Top match** compares Apple Music and Deezer releases with YouTube channels. It prefers matching artist and title metadata, including Topic uploads. A title ending a letter early can still match a release. A matching studio version in local or streaming audio must have the same artist and title and be within two seconds of the catalog duration. Search ranking estimates relevance and cannot verify authorship. Use **More matches** or include the artist in the query when songs share a title.
 
-Spotify opens an artist and title search. YouTube Music opens the matched video or a search. Each service controls full playback and offline rights. On Android, **Library > Downloads > Import from phone** accepts multiple selected audio files. Saved songs appear in both online and offline searches.
+Play stays in Jhocobai. It checks for a saved or streaming audio match, then a matching YouTube recording. When the artist channel is unavailable, a video with the artist and title in its name and a duration within six seconds may be offered with its uploader shown. For other releases, a focused lookup runs when you tap Play. If no match is available, Apple Music or Deezer can offer an embedded preview. Each service controls full playback and offline rights. On Android, **Library > Downloads > Import from phone** accepts multiple selected audio files. Saved songs appear in both online and offline searches.
 
 
-All music includes up to 50 Apple Music matches from the Philippine store. Select **Newest first** to sort those matches by release date. Visible Home and Search catalogs refresh every 15 minutes and on return after that interval. Refresh pauses while an embedded player is open. Select a cover to open the official embedded player, or follow the link to Apple Music. Full playback depends on account and regional availability. These results stay separate from the downloadable catalog.
+All music includes up to 50 Apple Music matches from the Philippine store. Select **Newest first** to sort those matches by release date. Visible Home and Search catalogs refresh every 15 minutes and on return after that interval. Refresh pauses while an embedded player is open. Select a cover to play the release in the app. Full playback depends on account and regional availability. These results stay separate from the downloadable catalog.
 
 Audio advances through the queue automatically unless Repeat One is enabled. Starting a single search result or switching from a video to audio adds available related tracks to the queue. YouTube plays subsequent results through its visible embedded playlist, subject to browser playback settings.
 
@@ -34,7 +34,7 @@ Audio advances through the queue automatically unless Repeat One is enabled. Sta
 
 ## Favorites and MP3 conversion
 
-Tap a star on a song or a YouTube video to keep it in **Library > Favorites** on this device. Existing likes appear there automatically. Video favorites are bookmarks and still require internet access. In Search, a cloud identifies a streaming-only track. If the video search service is unavailable, retry or open the search on YouTube.
+Tap a star on a song or a YouTube video to keep it in **Library > Favorites** on this device. Existing likes appear there automatically. Video favorites are bookmarks and still require internet access. In Search, a cloud identifies a streaming-only track. If the video search service is unavailable, retry in the app or choose a different recording.
 
 **Library > Convert file to MP3** encodes the primary audio track of a local file you have permission to use. Supported formats depend on your browser or Android WebView. Files up to one hour are processed locally. The website downloads an MP3 and the APK saves the audio to Downloads. This feature does not extract audio from YouTube.
 

@@ -208,7 +208,13 @@ try {
     await p.route("https://www.youtube.com/embed/**", (route) =>
       route.fulfill({ contentType: "text/html", body: "Video" }),
     );
-    await p.locator(".apple-results button").click();
+    assert.equal(
+      await p.locator(".release-results a, .music-results a").count(),
+      0,
+    );
+    await p.locator(".lead-release .release-play").click();
+    await p.locator('iframe[src*="youtube.com/embed/abcdefghijk"]').waitFor();
+    await p.getByText("Try a preview instead").click();
     await p.locator('iframe[src^="https://embed.music.apple.com/"]').waitFor();
     await p.locator(".play-video").first().click();
     await p.locator('iframe[src*="playlist=lmnopqrstuv"]').waitFor();

@@ -870,12 +870,6 @@ header {
 .apple-results img {
   aspect-ratio: 1;
 }
-.apple-results a {
-  display: inline-block;
-  font-size: 12px;
-  color: var(--purple);
-  padding: 8px 0;
-}
 .apple-player iframe {
   width: 100%;
   height: 175px;
@@ -909,8 +903,7 @@ header {
   display: block;
   margin-bottom: 6px;
 }
-.release-actions,
-.service-links {
+.release-actions {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -952,28 +945,30 @@ header {
   background: #ebddff;
   color: #161220;
 }
-.service-links {
-  flex-wrap: wrap;
-  gap: 6px 16px;
+
+.stream-label {
+  display: block;
+  color: #cbbfdf;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.lead-release .stream-label {
   grid-column: 2/-1;
-  margin-top: 8px;
 }
-.service-links a {
-  color: #decfff;
-  font-weight: 600;
-  text-decoration: none;
+.video-transport button:first-child,
+.video-transport button:last-child {
+  display: flex;
+}
+.video .preview-option {
+  padding: 7px 0;
   font-size: 13px;
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-  padding: 6px 0;
+  color: var(--purple);
 }
-.service-links svg {
-  width: 13px;
-  height: 13px;
+.video-frame {
+  max-width: 680px;
 }
-.service-links a:hover {
-  text-decoration: underline;
+.video .video-frame iframe {
+  max-height: 50dvh;
 }
 .release-results summary {
   cursor: pointer;
@@ -996,12 +991,9 @@ header {
     grid-row: auto;
   }
   .lead-release .release-actions,
-  .service-links {
+  .lead-release .stream-label {
     grid-column: 1/-1;
-  }
-  .service-links {
-    margin-top: 0;
-    gap: 4px 15px;
+    margin: 0;
   }
   .release-row:not(.lead-release) {
     grid-template-columns: 44px minmax(0, 1fr) auto;

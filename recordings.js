@@ -57,20 +57,40 @@ export function sameAudio(a, b) {
   );
 }
 
-// Prefer an exact Topic upload. An "official" title on an unrelated channel
-// provides no evidence of who performed the song.
+// Only an artist-channel match influences release ranking. Other uploads
+// are playback alternatives if the full artist, title and duration agree.
 function videoScore(video, song) {
   const artist = clean(song.artist),
     title = clean(song.title);
-  if (!artist || compact(artist) !== compact(channel(video))) return 0;
+  if (!artist || !title) return 0;
+  const sameChannel = compact(artist) === compact(channel(video));
+  const raw = clean(video.title);
   const name = clean(
     video.title.replace(
-      /\s*[(\[]official (music video|video|audio|lyric video)[)\]]\s*$/i,
+      /\s*[(\[](?:official )?(?:music video|video|audio|lyric video|lyrics?|visualizer|official music video)[)\]]\s*$/i,
       "",
     ),
   );
-  if (name !== title && name !== artist + " " + title) return 0;
-  return topic(video) ? 3 : 2;
+  const namesArtist =
+    name === artist + " " + title || name === title + " " + artist;
+  if (sameChannel && (name === title || raw === title || namesArtist))
+    return topic(video) ? 3 : 2;
+  if (
+    namesArtist &&
+    song.duration > 0 &&
+    video.duration > 0 &&
+    Math.abs(song.duration - video.duration) <= 6
+  )
+    return 1;
+  return 0;
+}
+
+export function playbackVideos(song, videos) {
+  return videos
+    .map((video) => ({ video, score: videoScore(video, song) }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((item) => item.video);
 }
 
 export function matchReleases(term, apple, deezer, videos) {
@@ -119,7 +139,7 @@ export function matchReleases(term, apple, deezer, videos) {
     }
     entry.video ||= entry.topic;
     if (entry.apple && entry.deezer) entry.score += 12;
-    if (entry.video) entry.score += best * 5;
+    if (best > 1) entry.score += best * 5;
   }
   const releases = [...results.values()].sort((a, b) => b.score - a.score);
   const top = releases[0];

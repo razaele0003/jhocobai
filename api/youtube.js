@@ -29,10 +29,41 @@
       error: "YouTube search unavailable. Paste a video link instead.",
     });
   const { items } = await response.json();
+  const durations = new Map();
+  // One batch for the whole page. Missing durations never hide video results.
+  if (items.length) {
+    const details = new URLSearchParams({
+      part: "contentDetails",
+      id: items.map((v) => v.id.videoId).join(","),
+      key,
+    });
+    try {
+      const info = await fetch(
+        "https://www.googleapis.com/youtube/v3/videos?" + details,
+        { signal: AbortSignal.timeout(2200) },
+      );
+      if (info.ok)
+        for (const v of (await info.json()).items) {
+          const parts = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(
+            v.contentDetails.duration,
+          );
+          if (parts)
+            durations.set(
+              v.id,
+              (+parts[1] || 0) * 3600 +
+                (+parts[2] || 0) * 60 +
+                (+parts[3] || 0),
+            );
+        }
+    } catch {
+      /* Artist-channel matches still work without the duration. */
+    }
+  }
   res.setHeader("Cache-Control", "public, s-maxage=900");
   res.json(
     items.map(({ id, snippet: s }) => ({
       id: id.videoId,
+      duration: durations.get(id.videoId),
       title: s.title.replace(
         /&(quot|amp|#39|lt|gt);/g,
         (_, name) =>
