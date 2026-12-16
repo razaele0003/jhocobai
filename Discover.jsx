@@ -7,27 +7,23 @@ import React, {
   useImperativeHandle,
 } from "react";
 import { Search, X, Plus, ArrowRight, Clock3 } from "lucide-react";
-import { catalog, downloadSource } from "./catalog.js";
-import { matchReleases } from "./recordings.js";
 
 const ideas = [
   "OPM",
-  "Chill",
-  "Lo-fi",
-  "R&B",
-  "Parokya Ni Edgar",
-  "Pangarap Lang Kita",
-  "Panata",
-  "Pahintulot",
   "BINI",
   "Ben&Ben",
-  "IV of Spades",
-  "Sunkissed Lola",
+  "Parokya Ni Edgar",
+  "SHEAN",
+  "Maroon 5",
+  "Taylor Swift",
+  "Bruno Mars",
+  "The Weeknd",
+  "K-Pop",
   "Pop",
-  "Jazz",
-  "House",
+  "Hip-Hop",
+  "R&B",
   "Rock",
-  "Electronic",
+  "Lo-fi",
 ];
 const unique = (values) => [...new Set(values.filter(Boolean))];
 
@@ -36,23 +32,19 @@ export default function Discover({
   searchRef,
   lists,
   downloads,
-  localCatalog,
   history,
-  tracks,
   recent,
   likes,
   onSearch,
   onPlay,
   onAdd,
-  downloadControl,
-  suggestions,
 }) {
   const [open, show] = useState(false);
   const [index, highlight] = useState(-1);
-  // Keep keystrokes local so the player and full track list don't rerender.
   const [query, setQuery] = useState("");
   const input = useRef();
   const form = useRef();
+
   useImperativeHandle(
     searchRef,
     () => ({
@@ -66,20 +58,23 @@ export default function Discover({
     }),
     [],
   );
+
   const q = query.trim().toLowerCase();
   const matches = (s) => s.toLowerCase().includes(q);
-  const [cache, setCache] = useState(() => new Map());
-  const lastRequest = useRef(-Infinity);
-  const [releaseHint, setReleaseHint] = useState(null);
+  const [remoteSuggestions, setRemoteSuggestions] = useState([]);
+
   useEffect(() => {
-    if (!open || offlineMode || q.length < 4 || /^https?:/.test(q)) return;
+    if (!open || offlineMode || q.length < 2 || /^https?:/.test(q)) {
+      setRemoteSuggestions([]);
+      return;
+    }
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
         const response = await fetch(
           (import.meta.env.VITE_API_ORIGIN || "") +
-            "/api/deezer?" +
-            new URLSearchParams({ q }),
+            "/api/youtube?" +
+            new URLSearchParams({ suggest: q }),
           {
             signal: AbortSignal.any([
               controller.signal,
@@ -89,15 +84,12 @@ export default function Discover({
         );
         if (!response.ok) return;
         const data = await response.json();
-        if (controller.signal.aborted || !Array.isArray(data)) return;
-        const { top } = matchReleases(q, [], data, []);
-        setReleaseHint(
-          top ? { q, label: top.artist + " - " + top.title } : null,
-        );
+        if (!controller.signal.aborted && Array.isArray(data))
+          setRemoteSuggestions(data);
       } catch {
-        /* Local and audio suggestions remain available. */
+        /* Local suggestions remain available. */
       }
-    }, 260);
+    }, 180);
     return () => {
       clearTimeout(timer);
       controller.abort();
@@ -106,46 +98,14 @@ export default function Discover({
 
   const library = useMemo(
     () => [
-      ...tracks,
       ...recent,
       ...likes,
       ...downloads,
       ...lists.flatMap((list) => list.songs),
-      ...localCatalog,
     ],
-    [recent, likes, tracks, downloads, lists, localCatalog],
+    [recent, likes, downloads, lists],
   );
-  useEffect(() => {
-    if (offlineMode || !open || q.length < 2 || /^https?:/.test(q)) return;
-    const entry = cache.get(q);
-    if (entry && Date.now() - entry.time < 180000) return;
-    const controller = new AbortController();
-    async function fetchMatches() {
-      lastRequest.current = performance.now();
-      try {
-        const items = await catalog(q, "All", controller.signal, 8);
-        if (controller.signal.aborted) return;
-        setCache((old) => {
-          const next = new Map(old);
-          next.delete(q);
-          next.set(q, { items, time: Date.now() });
-          if (next.size > 32) next.delete(next.keys().next().value);
-          return next;
-        });
-      } catch {
-        // The dropdown already contains local suggestions. Submit retries a full search.
-      }
-    }
-    // Send the first request immediately. Coalesce bursts without delaying local results.
-    const delay = 85 - (performance.now() - lastRequest.current);
-    let timer;
-    if (delay <= 0) fetchMatches();
-    else timer = setTimeout(fetchMatches, delay);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [open, q, cache]);
+
   useEffect(() => {
     if (!open) return;
     const outside = (e) => {
@@ -154,21 +114,15 @@ export default function Discover({
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
+
   const songs = useMemo(() => {
     if (!open) return [];
-    if (!q && !offlineMode) return suggestions.slice(0, 4);
-    const exact = cache.get(q)?.items || [];
-    const prior = q
-      ? [...cache.values()].reverse().flatMap((entry) => entry.items)
-      : [];
+    const pool = offlineMode ? downloads : library;
     const found = new Map();
-    for (const t of offlineMode
-      ? downloads
-      : [...exact, ...library, ...prior]) {
+    for (const t of pool) {
       if (!t || found.has(t.id)) continue;
       if (
         !q ||
-        exact.includes(t) ||
         t.title.toLowerCase().includes(q) ||
         t.artist.toLowerCase().includes(q)
       ) {
@@ -177,11 +131,12 @@ export default function Discover({
       }
     }
     return [...found.values()];
-  }, [open, q, cache, library, suggestions, offlineMode, downloads]);
+  }, [open, q, library, offlineMode, downloads]);
+
   const choices = unique([
+    ...(offlineMode ? [] : remoteSuggestions),
     ...(offlineMode ? [] : history),
     ...(offlineMode ? [] : ideas),
-    ...songs.flatMap((t) => [t.artist, t.title]),
   ])
     .filter(matches)
     .sort(
@@ -189,22 +144,17 @@ export default function Discover({
         Number(b.toLowerCase().startsWith(q)) -
         Number(a.toLowerCase().startsWith(q)),
     )
-    .slice(0, 4);
-  if (
-    !offlineMode &&
-    q &&
-    releaseHint?.q === q &&
-    !choices.includes(releaseHint.label)
-  ) {
-    choices.unshift(releaseHint.label);
-  }
+    .slice(0, 5);
+
   if (q && !choices.length && !/^https?:/.test(q)) choices.push(query.trim());
   const total = choices.length + songs.length;
+
   const close = () => {
     show(false);
     highlight(-1);
     input.current.blur();
   };
+
   function choose(i) {
     close();
     if (i >= choices.length && i < total)
@@ -215,6 +165,7 @@ export default function Discover({
       onSearch(selected);
     }
   }
+
   function keys(e) {
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") {
@@ -238,6 +189,7 @@ export default function Discover({
         ?.scrollIntoView({ block: "nearest" }),
     );
   }
+
   function option(i) {
     return {
       id: "pick-" + i,
@@ -248,6 +200,7 @@ export default function Discover({
       onClick: () => choose(i),
     };
   }
+
   const visible = open && !/^https?:/.test(q);
   return (
     <form
@@ -273,7 +226,7 @@ export default function Discover({
           visible && index >= 0 ? "pick-" + index : undefined
         }
         autoComplete="off"
-        placeholder={"Search songs and artists"}
+        placeholder="Search any song or artist"
         value={query}
         onFocus={() => {
           show(true);
@@ -314,7 +267,7 @@ export default function Discover({
           onMouseDown={(e) => e.preventDefault()}
         >
           <div className="hint">
-            {q ? "Suggestions" : "Recommended"}
+            {q ? "Suggestions" : "Trending searches"}
             <small>↑ ↓ Navigate　 Enter to select</small>
           </div>
           {choices.map((name, i) => (
@@ -338,10 +291,9 @@ export default function Discover({
                 <Cover track={t} />
                 <div>
                   <strong>{t.title}</strong>
-                  <span>Song · {t.artist}</span>
+                  <span>{t.artist}</span>
                 </div>
               </button>
-              {downloadSource(t) && downloadControl(t)}
               <button
                 type="button"
                 title="Add to playlist"

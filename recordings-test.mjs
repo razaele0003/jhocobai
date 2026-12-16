@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { matchReleases, sameAudio, matchesLibrary } from "./recordings.js";
-import deezer from "./api/deezer.js";
 
 const song = { artist: "Maroon 5", title: "She Will Be Loved", duration: 258 };
 const acoustic = { ...song, title: song.title + " (Acoustic)" };
@@ -64,45 +63,8 @@ for (const other of [
 ])
   assert.equal(sameAudio(song, other), false);
 
-const req = { method: "GET", query: { q: "Ben&Ben" } };
-const res = {
-  setHeader() {},
-  status(code) {
-    this.code = code;
-    return this;
-  },
-  json(value) {
-    return value;
-  },
-};
-const original = global.fetch;
-try {
-  global.fetch = async (url) => {
-    assert.equal(new URL(url).searchParams.get("q"), "Ben&Ben");
-    return Response.json({
-      data: [
-        {
-          id: 10,
-          title: "Leaves",
-          artist: { name: "Ben&Ben" },
-          album: { cover_medium: "https://bad.example/cover" },
-          preview: "https://bad.example/preview",
-        },
-      ],
-    });
-  };
-  const [result] = await deezer(req, res);
-  assert.equal(result.url, "https://www.deezer.com/track/10");
-  assert.equal(result.image, null);
-  assert.equal(result.preview, undefined);
-  global.fetch = async () => Response.json({ error: {} });
-  await deezer(req, res);
-  assert.equal(res.code, 502);
-} finally {
-  global.fetch = original;
-}
 console.log(
-  "Artist, version, partial title, Topic channel, library and catalog fallback checks passed",
+  "Artist, version, partial title, Topic channel and library checks passed",
 );
 
 const lyrics = {

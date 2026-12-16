@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import { artworkSources, primary } from "./catalog.js";
 
 export const music = registerPlugin("JhocoMusic");
 const native = Capacitor.getPlatform() === "android";
@@ -45,18 +44,7 @@ async function resolveCover(track) {
         return await loadImage(Capacitor.convertFileSrc(result.uri));
     } catch {}
   }
-  const cover = await attempt([track.image, ...(track.artworkBackups || [])]);
-  if (cover) return cover;
-  // Older saved tracks only have a single host. Look up the same track ID.
-  if (!native && /^[a-zA-Z0-9_-]+$/.test(track.id)) {
-    const response = await fetch(primary + track.id + "?app_name=Jhocobai", {
-      signal: AbortSignal.timeout(5000),
-    });
-    if (response.ok) {
-      const { data } = await response.json();
-      if (data?.id === track.id) return attempt(artworkSources(data.artwork));
-    }
-  }
+  return attempt([track.image, ...(track.artworkBackups || [])]);
 }
 
 function sourceKey(t) {

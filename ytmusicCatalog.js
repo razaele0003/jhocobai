@@ -1,0 +1,212 @@
+// Primary music catalog powered by YouTube Music's public web browse/search endpoints,
+// with YouTube Data API v3 (youtubeCatalog.js) kept as automatic fallback.
+
+const HEADERS = {
+  "Content-Type": "application/json",
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Origin: "https://music.youtube.com",
+  Referer: "https://music.youtube.com/",
+};
+
+const VALID_ID = /^[\w-]{11}$/;
+const SONG_SEARCH_PARAMS = "EgWKAQIIAWoMEAMQBBAJEAoQBRAV";
+
+function clientContext(gl = "US") {
+  return {
+    client: {
+      clientName: "WEB_REMIX",
+      clientVersion: "1.20260101.01.00",
+      hl: "en",
+      gl: /^[A-Z]{2}$/.test(gl) ? gl : "US",
+    },
+  };
+}
+
+async function ytmPost(endpoint, body, timeout = 6500) {
+  const r = await fetch(
+    `https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`,
+    {
+      method: "POST",
+      headers: HEADERS,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeout),
+    },
+  );
+  if (!r.ok) throw Error(`YTM unavailable (${r.status})`);
+  return r.json();
+}
+
+function collectRenderers(node, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (node.musicResponsiveListItemRenderer)
+    out.push(node.musicResponsiveListItemRenderer);
+  if (Array.isArray(node)) {
+    for (const item of node) collectRenderers(item, out);
+  } else {
+    for (const value of Object.values(node)) collectRenderers(value, out);
+  }
+  return out;
+}
+
+function parseDuration(str) {
+  if (!/^\d+:\d{2}(?::\d{2})?$/.test(str || "")) return 0;
+  return str
+    .split(":")
+    .map(Number)
+    .reduce((acc, n) => acc * 60 + n, 0);
+}
+
+function bestThumb(thumbs) {
+  const url = thumbs?.[thumbs.length - 1]?.url || "";
+  if (!url.startsWith("https://")) return null;
+  return url.replace(/=w\d+-h\d+/, "=w400-h400");
+}
+
+function parseItem(renderer, region) {
+  const id =
+    renderer.playlistItemData?.videoId ||
+    renderer.overlay?.musicItemThumbnailOverlayRenderer?.content
+      ?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId;
+  if (!VALID_ID.test(id || "")) return null;
+  const cols = renderer.flexColumns || [];
+  const title =
+    cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
+      ?.map((x) => x.text)
+      .join("")
+      .trim() || "";
+  if (!title) return null;
+  const subRuns =
+    cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
+  const parts = subRuns
+    .map((x) => x.text)
+    .join("")
+    .split(" • ")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const durPart = parts.find((p) => /^\d+:\d{2}(?::\d{2})?$/.test(p)) || "";
+  const artist =
+    parts.find(
+      (p) =>
+        p !== "Song" &&
+        p !== "Video" &&
+        p !== "Single" &&
+        p !== "EP" &&
+        p !== "Album" &&
+        p !== durPart &&
+        !/\b(plays|views)\b/i.test(p),
+    ) || "Unknown artist";
+  const image = bestThumb(
+    renderer.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails,
+  );
+  return {
+    id,
+    title,
+    artist,
+    duration: parseDuration(durPart),
+    image: image || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+    ...(region ? { region } : {}),
+  };
+}
+
+function dedupe(items) {
+  const seen = new Map();
+  for (const item of items) {
+    if (item && !seen.has(item.id)) seen.set(item.id, item);
+  }
+  return [...seen.values()];
+}
+
+export async function ytmSearch(query, gl = "US") {
+  const [songsData, allData] = await Promise.allSettled([
+    ytmPost("search", {
+      context: clientContext(gl),
+      query,
+      params: SONG_SEARCH_PARAMS,
+    }),
+    ytmPost("search", {
+      context: clientContext(gl),
+      query,
+    }),
+  ]);
+  const songs =
+    songsData.status === "fulfilled"
+      ? collectRenderers(songsData.value)
+          .map((r) => parseItem(r))
+          .filter(Boolean)
+      : [];
+  const more =
+    allData.status === "fulfilled"
+      ? collectRenderers(allData.value)
+          .map((r) => parseItem(r))
+          .filter(Boolean)
+      : [];
+  const items = dedupe([...songs, ...more]);
+  if (!items.length) throw Error("No YouTube Music results");
+  return { items };
+}
+
+export async function ytmSuggest(input, gl = "US") {
+  const data = await ytmPost(
+    "music/get_search_suggestions",
+    { context: clientContext(gl), input },
+    3500,
+  );
+  const out = [];
+  function walk(node) {
+    if (!node || typeof node !== "object") return;
+    if (node.searchSuggestionRenderer?.suggestion?.runs) {
+      const text = node.searchSuggestionRenderer.suggestion.runs
+        .map((r) => r.text)
+        .join("")
+        .trim();
+      if (text) out.push(text);
+    }
+    if (Array.isArray(node)) node.forEach(walk);
+    else Object.values(node).forEach(walk);
+  }
+  walk(data);
+  return [...new Set(out)].slice(0, 6);
+}
+
+const chartCache = new Map();
+export function ytmChart(market) {
+  const gl = /^[A-Z]{2}$/.test(market) ? market : "US";
+  const cached = chartCache.get(gl);
+  if (cached && cached.expires > Date.now()) return cached.promise;
+  const promise = Promise.allSettled([
+    ytmPost("browse", {
+      context: clientContext(gl),
+      browseId: "FEmusic_charts",
+    }),
+    ytmPost("browse", {
+      context: clientContext(gl),
+      browseId: "FEmusic_explore",
+    }),
+  ])
+    .then(([chartsRes, exploreRes]) => {
+      const chartItems =
+        chartsRes.status === "fulfilled"
+          ? collectRenderers(chartsRes.value)
+              .map((r) => parseItem(r, gl))
+              .filter(Boolean)
+          : [];
+      const exploreItems =
+        exploreRes.status === "fulfilled"
+          ? collectRenderers(exploreRes.value)
+              .map((r) => parseItem(r, gl))
+              .filter(Boolean)
+          : [];
+      const items = dedupe([...chartItems, ...exploreItems]).map(
+        (item, rank) => ({ ...item, rank }),
+      );
+      if (!items.length) throw Error("Empty YTM chart");
+      return items;
+    })
+    .catch((e) => {
+      chartCache.delete(gl);
+      throw e;
+    });
+  chartCache.set(gl, { promise, expires: Date.now() + 1800000 });
+  return promise;
+}

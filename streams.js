@@ -22,8 +22,7 @@ export function combineStreams(...lists) {
 export function musicStreams(items) {
   return items.filter(
     (t) =>
-      t.duration >= 60 &&
-      t.duration <= 900 &&
+      (!t.duration || (t.duration >= 60 && t.duration <= 900)) &&
       !/\b(teaser|trailer|interview|reaction|behind the scenes|making of|shorts|challenge|podcast|prank|vlog|tutorial|full album|dance practice|album sampler|compilation)\b/i.test(
         t.title,
       ),
