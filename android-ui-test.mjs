@@ -206,12 +206,43 @@ try {
   await p.route("https://www.youtube.com/embed/**", (r) =>
     r.fulfill({ contentType: "text/html", body: "Chart video" }),
   );
+  await p.evaluate(() => {
+    window.YT = {
+      Player: class {
+        constructor(frame, { events }) {
+          window.blockClip = () => events.onError({ data: 150 });
+        }
+        destroy() {}
+      },
+    };
+  });
   await p.locator(".stream-start").first().click();
   const chartPlayer = p.locator('iframe[title="YouTube"]');
   await chartPlayer.waitFor();
   assert.equal(
     new URL(await chartPlayer.getAttribute("src")).searchParams.get("playlist"),
     "chartSong01,chartSong02",
+  );
+  await p.route("**/api/youtube?q=Artist+Top+song&catalog=1", (r) =>
+    r.fulfill({
+      json: {
+        items: [
+          { id: "chartSong01", title: "Top song", artist: "Artist" },
+          { id: "alternate01", title: "Top song", artist: "Artist - Topic" },
+          {
+            id: "alternate02",
+            title: "Top song (Live)",
+            artist: "Artist - Topic",
+          },
+        ],
+      },
+    }),
+  );
+  await p.evaluate(() => window.blockClip());
+  await p.locator('iframe[src*="embed/alternate01"]').waitFor();
+  assert.equal(
+    new URL(await chartPlayer.getAttribute("src")).searchParams.get("playlist"),
+    "alternate01,chartSong02",
   );
   await p.getByText("Close video").click();
   await p.getByText("Downloadable", { exact: true }).click();

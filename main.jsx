@@ -39,6 +39,7 @@ import {
 import VideoPlayer from "./VideoPlayer.jsx";
 import {
   matchReleases,
+  chartRecording,
   matchesLibrary,
   sameAudio,
   playbackVideos,
@@ -119,6 +120,7 @@ function App() {
   const [videoPlayback, setVideoPlayback] = useState({});
   const [releaseSession, setReleaseSession] = useState(null);
   const [embedError, setEmbedError] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   const [upcomingVideos, setUpcomingVideos] = useState([]);
   const [videoQueue, setVideoQueue] = useState([]);
   const [region, setRegion] = saved("stream-region", "WORLD");
@@ -835,10 +837,52 @@ function App() {
     webRequest.current?.abort();
     if (!android) audio.current.onerror = null;
     pause();
-    if (!home || source !== chart) go("Search");
+    if (!home || source === shownVideos) go("Search");
     watch(id);
     document.querySelector("main").scrollTop = 0;
   }
+  // A distributor can block an embed even after the catalog accepts it.
+  // Try one focused lookup per failed chart selection. Replacements use
+  // the normal bounded list of matches and retain the rest of the queue.
+  useEffect(() => {
+    if (
+      !video ||
+      embedError !== activeId ||
+      !activeClip?.region ||
+      releaseSession
+    )
+      return;
+    const song = chartRecording(activeClip);
+    if (!song) return;
+    const request = new AbortController();
+    setRecovering(true);
+    const params = new URLSearchParams({
+      q: song.artist + " " + song.title,
+      catalog: "1",
+    });
+    fetch((import.meta.env.VITE_API_ORIGIN || "") + "/api/youtube?" + params, {
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(9500)]),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((result) => {
+        if (request.signal.aborted || !result?.items) return;
+        const clips = playbackVideos(song, result.items)
+          .filter((t) => t.id !== activeId)
+          .slice(0, 3);
+        if (!clips.length) return;
+        const at = videoQueue.findIndex((t) => t.id === activeId);
+        const rest = videoQueue.slice(at + 1).concat(videoQueue.slice(0, at));
+        openVideo(clips[0].id, { song, clips }, [clips[0], ...rest]);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!request.signal.aborted) setRecovering(false);
+      });
+    return () => {
+      request.abort();
+      setRecovering(false);
+    };
+  }, [video, activeId, embedError, activeClip, releaseSession, videoQueue]);
   // Warm the connection without starting an unrequested stream.
   const warmUrl =
     !android && mixTracks.length ? streamRoutes(mixTracks[0])[0] : "";
@@ -1188,18 +1232,28 @@ function App() {
               video={video}
               upcoming={upcomingVideos}
               controller={videoController}
-              onState={setVideoPlayback}
+              onState={(status) => {
+                setVideoPlayback(status);
+                if (status.playing) setEmbedError(false);
+              }}
               onError={() => {
                 const clips = releaseSession?.clips || [];
                 const next = clips.findIndex((v) => v.id === video) + 1;
                 if (activeId === video && clips[next])
-                  openVideo(clips[next].id, releaseSession);
-                else setEmbedError(true);
+                  openVideo(clips[next].id, releaseSession, [
+                    clips[next],
+                    ...videoQueue.filter(
+                      (t) => !clips.some((c) => c.id === t.id),
+                    ),
+                  ]);
+                else setEmbedError(activeId);
               }}
             />
-            {embedError && (
+            {embedError === activeId && (
               <p role="status">
-                This video cannot play here. Try another version.
+                {recovering
+                  ? "Trying another recording..."
+                  : "This video cannot play here. Try another version."}
               </p>
             )}
             {playingRelease &&
@@ -1762,7 +1816,7 @@ function App() {
                 <strong>{current?.title || "Jhocobai"}</strong>
                 <span>
                   {current && android && offline(current) ? (
-                    current.artist + " ? Offline"
+                    current.artist + " \u00b7 Offline"
                   ) : current ? (
                     <a
                       href={

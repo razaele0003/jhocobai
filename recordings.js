@@ -57,6 +57,32 @@ export function sameAudio(a, b) {
   );
 }
 
+function clipTitle(title) {
+  return title
+    .replace(
+      /\s*(?:[\[(|]|[-\u2013\u2014:]\s+)\s*(?:official\s+)?(?:music video|video|audio|lyrics? video|lyrics?|visuali[sz]er|mv|m\/v|official video)(?:\s*(?:4k|hd|remastered))?\s*[\])]?\s*$/i,
+      "",
+    )
+    .replace(
+      /\s+(?:official music video|official lyric video|official audio)$/i,
+      "",
+    )
+    .trim();
+}
+
+// Recover the recording name only when the uploader and artist agree.
+export function chartRecording(clip) {
+  if (!clip?.artist || !clip.title) return null;
+  const artist = clip.artist.replace(/( - topic|vevo| official)$/i, "").trim();
+  const name = clipTitle(clip.title);
+  const parts = name.split(/\s+[-\u2013\u2014]\s+/);
+  if (parts.length > 1 && compact(clean(parts[0])) !== compact(clean(artist)))
+    return null;
+  const title = parts.length > 1 ? parts.slice(1).join(" - ") : name;
+  if (!clean(artist) || !clean(title)) return null;
+  return { artist, title, duration: clip.duration };
+}
+
 // Only an artist-channel match influences release ranking. Other uploads
 // are playback alternatives if the full artist, title and duration agree.
 function videoScore(video, song) {
@@ -65,17 +91,7 @@ function videoScore(video, song) {
   if (!artist || !title) return 0;
   const sameChannel = compact(artist) === compact(channel(video));
   const raw = clean(video.title);
-  const name = clean(
-    video.title
-      .replace(
-        /\s*(?:[\[(|]|[-\u2013\u2014:]\s+)\s*(?:official\s+)?(?:music video|video|audio|lyrics? video|lyrics?|visuali[sz]er|mv|m\/v|official video)(?:\s*(?:4k|hd|remastered))?\s*[\])]?\s*$/i,
-        "",
-      )
-      .replace(
-        /\s+(?:official music video|official lyric video|official audio)$/i,
-        "",
-      ),
-  );
+  const name = clean(clipTitle(video.title));
   const namesArtist =
     name === artist + " " + title || name === title + " " + artist;
   if (sameChannel && (name === title || raw === title || namesArtist))

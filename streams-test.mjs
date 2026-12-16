@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { musicStreams, rankStreams } from "./streams.js";
 import { searchCatalog } from "./youtubeCatalog.js";
-import { playbackVideos } from "./recordings.js";
+import { playbackVideos, chartRecording } from "./recordings.js";
 import charts from "./api/charts.js";
 import apple from "./api/apple.js";
 
@@ -143,4 +143,22 @@ try {
 }
 console.log(
   "Worldwide groups, ordering, duplicate removal, outages, artist pages and storefronts passed",
+);
+
+const recovered = chartRecording({
+  artist: "AsakeVEVO",
+  title: "Asake - Wa (Official Video)",
+  duration: 145,
+});
+assert.deepEqual(recovered, { artist: "Asake", title: "Wa", duration: 145 });
+assert.equal(
+  chartRecording({ artist: "Other", title: "Wrong artist - Wa" }),
+  null,
+);
+assert.deepEqual(
+  playbackVideos(recovered, [
+    { title: "Wa", artist: "Asake - Topic" },
+    { title: "Wa (Live in London)", artist: "Asake - Topic" },
+  ]),
+  [{ title: "Wa", artist: "Asake - Topic" }],
 );
