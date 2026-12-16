@@ -1004,3 +1004,149 @@ header {
     gap: 0;
   }
 }
+
+.streams {
+  margin: 8px 0 24px;
+}
+.stream-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.stream-head h2 {
+  font-size: 22px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.stream-head select {
+  margin-left: auto;
+  border: 1px solid #ffffff26;
+  background: #282433;
+  color: white;
+  border-radius: 18px;
+  padding: 7px 10px;
+  max-width: 45%;
+  font: inherit;
+  font-size: 13px;
+}
+.stream-head button,
+.more-streams {
+  margin-left: auto;
+  color: var(--purple);
+  font-size: 13px;
+  padding: 8px 0;
+  white-space: nowrap;
+}
+.stream-head select + button {
+  margin-left: 0;
+}
+.more-streams {
+  margin: 8px 0 0;
+}
+.stream-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.stream-track {
+  display: flex;
+  align-items: center;
+  background: #ffffff0a;
+  border-radius: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+.stream-track .favorite {
+  padding: 10px 11px 10px 5px;
+}
+.stream-start {
+  padding: 6px;
+  flex: 1;
+  gap: 10px;
+  text-align: left;
+  color: white;
+}
+.stream-start img {
+  width: 58px;
+  height: 58px;
+  object-fit: cover;
+}
+.stream-start div {
+  min-width: 0;
+  flex: 1;
+}
+.stream-start strong {
+  font-size: 14px;
+}
+.stream-start svg {
+  color: var(--purple);
+  width: 16px;
+}
+.stream-start span {
+  font-size: 12px;
+}
+.available-streams .release-row:hover {
+  background: #ffffff08;
+}
+@media (max-width: 1240px) {
+  .stream-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .stream-head {
+    gap: 8px;
+  }
+  .stream-head h2 {
+    font-size: 19px;
+  }
+  .stream-head select {
+    font-size: 12px;
+    padding: 6px;
+    max-width: 36%;
+  }
+  .stream-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .stream-start img {
+    width: 46px;
+    height: 46px;
+  }
+}
+
+.stream-sort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.stream-sort button {
+  border-radius: 18px;
+  padding: 8px 14px;
+  background: #ffffff12;
+  color: #fff;
+  font-size: 13px;
+}
+.stream-sort button[aria-pressed="true"] {
+  background: var(--purple);
+  color: #171322;
+}
+.stream-sort span,
+.stream-start small {
+  font-size: 11px;
+  color: #b7b1c5;
+}
+.stream-sort span {
+  margin-left: auto;
+}
+.stream-start {
+  min-width: 0;
+}
+.stream-start small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}

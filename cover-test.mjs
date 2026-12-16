@@ -86,7 +86,7 @@ try {
     "/record.svg",
   );
   assert.equal(await p.locator('.song img[src="/icon.svg"]').count(), 0);
-  await p.getByRole("combobox").fill("fuze");
+  await p.locator('input[role="combobox"]').fill("fuze");
   await p
     .locator(".pick " + second)
     .first()

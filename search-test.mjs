@@ -17,7 +17,7 @@ try {
   p.on("pageerror", console.error);
   await p.goto("http://127.0.0.1:4183");
   await p.locator(".cards button").first().waitFor();
-  const input = p.getByRole("combobox");
+  const input = p.locator('input[role="combobox"]');
   await input.click();
   await p.locator(".hint").filter({ hasText: "Recommended" }).waitFor();
   await input.fill("pa");

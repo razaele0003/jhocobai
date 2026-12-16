@@ -92,7 +92,7 @@ try {
     });
   });
   await p.goto("http://127.0.0.1:4197");
-  const input = p.getByRole("combobox");
+  const input = p.locator('input[role="combobox"]');
   await input.fill("solar");
   await input.press("Enter");
   await p.locator(".song").getByText("Solar", { exact: true }).waitFor();

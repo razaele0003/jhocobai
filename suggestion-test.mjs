@@ -37,7 +37,7 @@ try {
   );
   await page.goto("http://127.0.0.1:4188");
   await page.locator(".cards button").first().waitFor();
-  const input = page.getByRole("combobox");
+  const input = page.locator('input[role="combobox"]');
   await input.click();
   const timing = await page.evaluate(async () => {
     const field = document.querySelector("[role=combobox]");

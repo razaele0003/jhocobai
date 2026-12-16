@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Play, LoaderCircle } from "lucide-react";
 import { sameAudio } from "./recordings.js";
 
@@ -12,11 +12,28 @@ export default function ReleaseResults({
   favorite,
 }) {
   const { top, releases } = matches;
+  const audioBySong = useMemo(
+    () =>
+      new Map(
+        releases.map((song) => [
+          song.key,
+          tracks.find((t) => sameAudio(song, t)),
+        ]),
+      ),
+    [releases, tracks],
+  );
   if (!top) return null;
+  const ready = (song) => song.video || audioBySong.get(song.key);
+  const available = releases.filter((song) => song !== top && ready(song));
+  const other = releases.filter((song) => song !== top && !ready(song));
   function render(song, lead) {
-    const audio = tracks.find((t) => sameAudio(song, t));
+    const audio = audioBySong.get(song.key);
     const busy = resolving === song.key;
-    const label = busy ? "Finding stream" : "Play";
+    const label = busy
+      ? "Finding stream"
+      : ready(song)
+        ? "Play"
+        : "Find stream";
     return (
       <section
         key={song.key}
@@ -69,10 +86,22 @@ export default function ReleaseResults({
   return (
     <section className="release-results">
       {render(top, true)}
-      {releases.length > 1 && (
+      {available.length > 0 && (
+        <section className="available-streams">
+          <h3>Ready to play</h3>
+          {available.slice(0, 5).map((song) => render(song, false))}
+          {available.length > 5 && (
+            <details key={term + "streams"}>
+              <summary>Show {available.length - 5} more songs</summary>
+              {available.slice(5).map((song) => render(song, false))}
+            </details>
+          )}
+        </section>
+      )}
+      {other.length > 0 && (
         <details key={term}>
-          <summary>More matches ({releases.length - 1})</summary>
-          {releases.slice(1).map((song) => render(song, false))}
+          <summary>More matches ({other.length})</summary>
+          {other.map((song) => render(song, false))}
         </details>
       )}
     </section>

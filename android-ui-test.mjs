@@ -151,6 +151,35 @@ try {
   await p.route("https://embed.music.apple.com/**", (r) =>
     r.fulfill({ contentType: "text/html", body: "Apple Music" }),
   );
+  await p.route("**/api/charts?*", (r) =>
+    r.fulfill({
+      json: {
+        regions: ["US", "PH", "JP"],
+        groups: 2,
+        items: [
+          {
+            id: "chartSong01",
+            artist: "Artist",
+            title: "Top song",
+            publishedAt: "2026-10-03T00:00:00Z",
+            rank: 1,
+            region: "JP",
+            duration: 200,
+          },
+          {
+            id: "chartSong02",
+            artist: "Artist",
+            title: "Next song",
+            publishedAt: "2026-10-01T00:00:00Z",
+            rank: 0,
+            region: "US",
+            duration: 210,
+          },
+          { id: "chartAd0001", artist: "Artist", title: "Promo", duration: 23 },
+        ],
+      },
+    }),
+  );
   await p.route("**/api/youtube?*", (r) =>
     r.fulfill({
       json: [
@@ -159,9 +188,34 @@ try {
       ],
     }),
   );
+  await p.addInitScript(() =>
+    localStorage.setItem("android-offline-catalog", "true"),
+  );
   await p.goto("http://127.0.0.1:4186");
   assert.equal(await p.locator("nav").getByText("YouTube").count(), 0);
   await p.locator('.row [title="Save offline"]').waitFor();
+  await p.locator(".streams").getByText("Top song", { exact: true }).waitFor();
+  assert.equal(await p.locator(".stream-start").count(), 2);
+  assert.equal(await p.getByLabel("Music region").inputValue(), "WORLD");
+  const first = p.locator(".stream-start strong").first();
+  assert.equal(await first.textContent(), "Top song");
+  await p.getByRole("button", { name: "Trending", exact: true }).click();
+  assert.equal(await first.textContent(), "Next song");
+  await p.getByRole("button", { name: "Latest", exact: true }).click();
+  assert.equal(await first.textContent(), "Top song");
+  await p.route("https://www.youtube.com/embed/**", (r) =>
+    r.fulfill({ contentType: "text/html", body: "Chart video" }),
+  );
+  await p.locator(".stream-start").first().click();
+  const chartPlayer = p.locator('iframe[title="YouTube"]');
+  await chartPlayer.waitFor();
+  assert.equal(
+    new URL(await chartPlayer.getAttribute("src")).searchParams.get("playlist"),
+    "chartSong01,chartSong02",
+  );
+  await p.getByText("Close video").click();
+  await p.getByText("Downloadable", { exact: true }).click();
+  await p.locator(".streams").waitFor({ state: "detached" });
   assert.equal(
     await p
       .getByText("Downloadable", { exact: true })
@@ -172,7 +226,7 @@ try {
   await p.reload();
   await p.locator('.row [title="Save offline"]').waitFor();
   assert.equal(await p.locator(".song").count(), 1);
-  const field = p.getByRole("combobox");
+  const field = p.locator('input[role="combobox"]');
   await field.click();
   await p.locator('.pick [title="Save offline"]').waitFor();
   assert.ok(
@@ -275,8 +329,8 @@ try {
   await p.locator(".song").getByText("My file").click();
   await p.locator(".now").getByText("My file").waitFor();
   assert.equal(await p.locator('input[type="url"]').count(), 0);
-  await p.getByRole("combobox").fill("My artist");
-  await p.getByRole("combobox").press("Enter");
+  await p.locator('input[role="combobox"]').fill("My artist");
+  await p.locator('input[role="combobox"]').press("Enter");
   await p.locator(".song").getByText("My file").waitFor();
   console.log(
     "Simulated Android UI passed playback, downloads, gating, persistence and removal",

@@ -66,10 +66,15 @@ function videoScore(video, song) {
   const sameChannel = compact(artist) === compact(channel(video));
   const raw = clean(video.title);
   const name = clean(
-    video.title.replace(
-      /\s*[(\[](?:official )?(?:music video|video|audio|lyric video|lyrics?|visualizer|official music video)[)\]]\s*$/i,
-      "",
-    ),
+    video.title
+      .replace(
+        /\s*(?:[\[(|]|[-\u2013\u2014:]\s+)\s*(?:official\s+)?(?:music video|video|audio|lyrics? video|lyrics?|visuali[sz]er|mv|m\/v|official video)(?:\s*(?:4k|hd|remastered))?\s*[\])]?\s*$/i,
+        "",
+      )
+      .replace(
+        /\s+(?:official music video|official lyric video|official audio)$/i,
+        "",
+      ),
   );
   const namesArtist =
     name === artist + " " + title || name === title + " " + artist;

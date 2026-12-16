@@ -28,6 +28,14 @@ import { Capacitor } from "@capacitor/core";
 import "./style.css";
 import Discover from "./Discover.jsx";
 import ReleaseResults from "./ReleaseResults.jsx";
+import StreamShelf from "./StreamShelf.jsx";
+import {
+  useRegionalMusic,
+  rankStreams,
+  useStreamSearch,
+  combineStreams,
+  musicStreams,
+} from "./streams.js";
 import VideoPlayer from "./VideoPlayer.jsx";
 import {
   matchReleases,
@@ -80,8 +88,8 @@ function videoId(q) {
 }
 function App() {
   const [homeDownloads, setHomeDownloads] = saved(
-    android ? "android-offline-catalog" : "downloads-only",
-    android,
+    android ? "android-home-filter-v2" : "downloads-only",
+    false,
   );
   const [shelf, setShelf] = useState(readShelf);
   const cachedHome = shelf.find((entry) => !entry.key)?.songs;
@@ -112,7 +120,9 @@ function App() {
   const [releaseSession, setReleaseSession] = useState(null);
   const [embedError, setEmbedError] = useState(false);
   const [upcomingVideos, setUpcomingVideos] = useState([]);
-  const [videoState, setVideoState] = useState("");
+  const [videoQueue, setVideoQueue] = useState([]);
+  const [region, setRegion] = saved("stream-region", "WORLD");
+  const [latestUploads, setLatestUploads] = saved("stream-latest", true);
   const [videoRetry, retryVideo] = useState(0);
   const [conversion, setConversion] = useState("");
   const [converting, setConverting] = useState(false);
@@ -153,7 +163,6 @@ function App() {
     [repeat, loop] = useState(false),
     [shuffle, mix] = useState(false);
   const [adding, add] = useState(null),
-    [musicVideos, setVideos] = useState([]),
     [video, watch] = useState(""),
     [error, fail] = useState(""),
     [retry, reload] = useState(0);
@@ -662,41 +671,37 @@ function App() {
     document.addEventListener("visibilitychange", hide);
     return () => document.removeEventListener("visibilitychange", hide);
   }, []);
-  useEffect(() => {
-    setVideos([]);
-    setVideoState("");
-  }, [page, term, offlineMode]);
-  useEffect(() => {
-    if (offlineMode || page !== "Search" || !term) return;
-    const origin = import.meta.env.VITE_API_ORIGIN || "";
-    if (android && !origin) {
-      setVideoState("unavailable");
-      return;
-    }
-    const controller = new AbortController();
-    setVideoState("loading");
-    const params = new URLSearchParams({
-      q: term,
-      client: android ? "android" : "web",
-    });
-    fetch(origin + "/api/youtube?" + params, {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(11000)]),
-    })
-      .then((r) => {
-        if (!r.ok) throw Error();
-        return r.json();
-      })
-      .then((data) => {
-        if (controller.signal.aborted) return;
-        if (!Array.isArray(data)) throw Error();
-        setVideos(data);
-        setVideoState(data.length ? "ready" : "empty");
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setVideoState("unavailable");
-      });
-    return () => controller.abort();
-  }, [term, page, retry, offlineMode, videoRetry, refreshTick]);
+  const browseStreams =
+    connected &&
+    !downloadsOnly &&
+    ((home && genre === "All") || (page === "Search" && !term));
+  const feed = useRegionalMusic(browseStreams ? region : null, refreshTick);
+  const chart = useMemo(
+    () => rankStreams(feed.items, latestUploads),
+    [feed.items, latestUploads],
+  );
+  const chartMatches = useMemo(
+    () =>
+      term && feed.recent
+        ? feed.recent.filter((t) => matchesLibrary(t, term)).slice(0, 50)
+        : [],
+    [feed.recent, term],
+  );
+  const [searchFeed, loadMore] = useStreamSearch(
+    page === "Search" && !offlineMode && !downloadsOnly ? term : "",
+    refreshTick,
+    retry + ":" + videoRetry,
+  );
+  const musicVideos = useMemo(
+    () =>
+      combineStreams(searchFeed.items, searchFeed.artistItems, chartMatches),
+    [searchFeed.items, searchFeed.artistItems, chartMatches],
+  );
+  const videoState = searchFeed.state;
+  const artistSongs = useMemo(
+    () => musicStreams(searchFeed.artistItems),
+    [searchFeed.artistItems],
+  );
   useEffect(() => {
     setAppleSongs([]);
     setDeezerSongs([]);
@@ -711,7 +716,12 @@ function App() {
       ["deezer", setDeezerSongs],
     ]) {
       fetch(
-        (import.meta.env.VITE_API_ORIGIN || "") + "/api/" + name + "?" + params,
+        (import.meta.env.VITE_API_ORIGIN || "") +
+          "/api/" +
+          name +
+          "?" +
+          params +
+          (name === "apple" ? "&region=" + encodeURIComponent(region) : ""),
         {
           signal: AbortSignal.any([
             controller.signal,
@@ -728,13 +738,14 @@ function App() {
         });
     }
     return () => controller.abort();
-  }, [page, term, offlineMode, downloadsOnly, retry, refreshTick]);
+  }, [page, term, offlineMode, downloadsOnly, retry, refreshTick, region]);
   const matches = useMemo(
     () => matchReleases(term, appleSongs, deezerSongs, musicVideos),
     [term, appleSongs, deezerSongs, musicVideos],
   );
   const activeId = videoPlayback.id || video;
   const activeClip =
+    videoQueue.find((v) => v.id === activeId) ||
     musicVideos.find((v) => v.id === activeId) ||
     favoriteVideos.find((v) => v.id === activeId) ||
     releaseSession?.clips.find((v) => v.id === activeId);
@@ -804,29 +815,27 @@ function App() {
     if (clips.length) openVideo(clips[0].id, { song, clips });
     else previewAvailable(song);
   }
-  function openVideo(id, session = null) {
+  function openVideo(id, session = null, source = shownVideos) {
     cancelResolution();
     setReleaseSession(session);
     setVideoPlayback({});
     setEmbedError(false);
     setEmbed(null);
-    const at = shownVideos.findIndex((t) => t.id === id);
+    const at = source.findIndex((t) => t.id === id);
+    const ordered =
+      at < 0 ? source : source.slice(at).concat(source.slice(0, at));
+    const videos = combineStreams(ordered, session?.clips || []);
+    setVideoQueue(videos);
     setUpcomingVideos(
-      at < 0
-        ? shownVideos
-            .filter((v) => v.id !== id)
-            .map((v) => v.id)
-            .filter((id) => /^[\w-]{11}$/.test(id))
-        : shownVideos
-            .slice(at + 1)
-            .concat(shownVideos.slice(0, at))
-            .map((t) => t.id)
-            .filter((id) => /^[\w-]{11}$/.test(id)),
+      videos
+        .filter((t) => t.id !== id)
+        .slice(0, 49)
+        .map((t) => t.id),
     );
     webRequest.current?.abort();
     if (!android) audio.current.onerror = null;
     pause();
-    go("Search");
+    if (!home || source !== chart) go("Search");
     watch(id);
     document.querySelector("main").scrollTop = 0;
   }
@@ -1028,6 +1037,7 @@ function App() {
   }
   const favoritePage = page === "Favorites";
   const shownVideos = favoritePage ? favoriteVideos : matches.videos;
+
   const converter = (
     <div className="converter">
       <input
@@ -1166,6 +1176,75 @@ function App() {
               </button>
             ))}
           </div>
+        )}
+        {video && (
+          <div className="video">
+            <button onClick={() => watch("")}>
+              <X />
+              Close video
+            </button>
+            <VideoPlayer
+              key={video}
+              video={video}
+              upcoming={upcomingVideos}
+              controller={videoController}
+              onState={setVideoPlayback}
+              onError={() => {
+                const clips = releaseSession?.clips || [];
+                const next = clips.findIndex((v) => v.id === video) + 1;
+                if (activeId === video && clips[next])
+                  openVideo(clips[next].id, releaseSession);
+                else setEmbedError(true);
+              }}
+            />
+            {embedError && (
+              <p role="status">
+                This video cannot play here. Try another version.
+              </p>
+            )}
+            {playingRelease &&
+              (playingRelease.apple || playingRelease.deezer) && (
+                <button
+                  className="preview-option"
+                  onClick={() => previewAvailable(playingRelease)}
+                >
+                  Try a preview instead
+                </button>
+              )}
+            {audioOption && (
+              <div className="audio-version">
+                <button
+                  className="background-track"
+                  onClick={() => start(0, [audioOption])}
+                >
+                  <Headphones aria-hidden="true" />
+                  <div>
+                    <strong>Play audio in background</strong>
+                    <span>
+                      {audioOption.title} &middot; {audioOption.artist} &middot;{" "}
+                      {provider(audioOption)}
+                    </span>
+                    <small>Starts a separate track from the beginning</small>
+                  </div>
+                </button>
+                {downloadControl(audioOption, true)}
+              </div>
+            )}
+          </div>
+        )}
+        {browseStreams && (
+          <StreamShelf
+            title="Music charts"
+            key={region}
+            regions={feed.regions}
+            latest={latestUploads}
+            onLatest={setLatestUploads}
+            items={chart}
+            region={region}
+            onRegion={setRegion}
+            play={openVideo}
+            favorite={favorite}
+          />
         )}
         {home && (
           <>
@@ -1346,63 +1425,24 @@ function App() {
                   tracks={searchRows}
                 />
               )}
-            {video && (
-              <div className="video">
-                <button onClick={() => watch("")}>
-                  <X />
-                  Close video
-                </button>
-                <VideoPlayer
-                  key={video}
-                  video={video}
-                  upcoming={upcomingVideos}
-                  controller={videoController}
-                  onState={setVideoPlayback}
-                  onError={() => {
-                    const clips = releaseSession?.clips || [];
-                    const next = clips.findIndex((v) => v.id === video) + 1;
-                    if (activeId === video && clips[next])
-                      openVideo(clips[next].id, releaseSession);
-                    else setEmbedError(true);
-                  }}
+            {page === "Search" &&
+              term &&
+              !downloadsOnly &&
+              !offlineMode &&
+              searchFeed.artist && (
+                <StreamShelf
+                  key={term}
+                  title={
+                    searchFeed.artist.name.replace(/ - Topic$/i, "") + " songs"
+                  }
+                  items={artistSongs}
+                  play={openVideo}
+                  favorite={favorite}
+                  more={searchFeed.artistNext ? () => loadMore(true) : null}
+                  busy={searchFeed.more === "loading"}
+                  error={searchFeed.more === "error"}
                 />
-                {embedError && (
-                  <p role="status">
-                    This video cannot play here. Try another version.
-                  </p>
-                )}
-                {playingRelease &&
-                  (playingRelease.apple || playingRelease.deezer) && (
-                    <button
-                      className="preview-option"
-                      onClick={() => previewAvailable(playingRelease)}
-                    >
-                      Try a preview instead
-                    </button>
-                  )}
-                {audioOption && (
-                  <div className="audio-version">
-                    <button
-                      className="background-track"
-                      onClick={() => start(0, [audioOption])}
-                    >
-                      <Headphones aria-hidden="true" />
-                      <div>
-                        <strong>Play audio in background</strong>
-                        <span>
-                          {audioOption.title} &middot; {audioOption.artist}{" "}
-                          &middot; {provider(audioOption)}
-                        </span>
-                        <small>
-                          Starts a separate track from the beginning
-                        </small>
-                      </div>
-                    </button>
-                    {downloadControl(audioOption, true)}
-                  </div>
-                )}
-              </div>
-            )}
+              )}
             {!offlineMode &&
               ((page === "Search" && term && !downloadsOnly) ||
                 (favoritePage && favoriteVideos.length > 0)) && (
@@ -1435,7 +1475,7 @@ function App() {
                           className="play-video"
                           onClick={() => openVideo(t.id)}
                         >
-                          <img src={t.image} alt="" />
+                          <img loading="lazy" src={t.image} alt="" />
                           <strong>{t.title}</strong>
                           <span>{t.artist}</span>
                         </button>
@@ -1443,6 +1483,19 @@ function App() {
                       </section>
                     ))}
                   </div>
+                  {!favoritePage && searchFeed.next && (
+                    <button
+                      className="more-streams"
+                      disabled={searchFeed.more === "loading"}
+                      onClick={() => loadMore(false)}
+                    >
+                      {searchFeed.more === "loading"
+                        ? "Loading..."
+                        : searchFeed.more === "error"
+                          ? "Retry loading results"
+                          : "Load more results"}
+                    </button>
+                  )}
                   {appleSongs.length > 0 && (
                     <>
                       <section className="shelf-heading">
@@ -1489,7 +1542,7 @@ function App() {
                             <small className="stream-label">
                               {resolving === "apple:" + song.id
                                 ? "Finding stream..."
-                                : "Play in app"}
+                                : "Find stream"}
                             </small>
                           </section>
                         ))}

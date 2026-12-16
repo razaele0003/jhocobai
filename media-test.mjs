@@ -62,8 +62,8 @@ try {
   );
   await p.goto("http://127.0.0.1:4199");
   await p.locator(".row .favorite").click();
-  await p.getByRole("combobox").fill("test");
-  await p.getByRole("combobox").press("Enter");
+  await p.locator('input[role="combobox"]').fill("test");
+  await p.locator('input[role="combobox"]').press("Enter");
   await p.getByText("Retry videos").click();
   await p.locator(".video-card .favorite").click();
   await p.reload();
