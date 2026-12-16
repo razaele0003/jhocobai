@@ -25,7 +25,7 @@ The converter loads [Mediabunny and its MP3 encoder](https://github.com/Vanilagy
 
 ## How it works
 
-Home starts with trending music. After you search, listen, like, add to playlists or download music, **Made for you** ranks songs on this device. It considers artists, genres, recency and matching searches, and gives different artists a turn in the first row. Genre filters still show the selected genre.
+Home shows **Recently played** and a row of downloadable picks. If a searched song is streaming-only and has genre information, the player also looks for downloadable songs in that genre. After you search, listen, like, add to playlists or download music, **Made for you** ranks songs on this device. It considers artists, genres, recency and matching searches, and gives different artists a turn in the first row. Genre filters still show the selected genre.
 
 The player keeps the most recent eight submitted search terms and up to 40 recent tracks locally. A separate cache stores up to ten result sets for seven days. Temporary Audius stream URLs stay in memory for up to three minutes. The website and Android app keep separate libraries. Search queries go to providers for results, but Jhocobai does not upload your recommendation profile. Clearing app or browser data removes the local history and library.
 
@@ -45,9 +45,9 @@ Start an audio track to use the Android media notification and lock-screen contr
 
 Android Home starts in **Downloadable** mode and remembers your Home preference. Each new online search starts in **All music**. Select **Downloadable** to filter the current results without repeating the search. Offline searches use only saved tracks. Your existing library and queue are preserved. On the web the arrow opens the provider's file, which some browsers play directly. Use the browser's save option in that case.
 
-Tap the download arrow beside the queue in Now Playing to save the current track while playback continues. A cloud indicates a streaming-only track. On the website, if a Jamendo artist allows downloads, the arrow checks the current permission and opens the file from Jamendo in your browser. The Android app keeps Jamendo playback online.
+Tap the download arrow beside the queue in Now Playing to save the current track while playback continues. A cloud indicates a streaming-only track. On the website, if a Jamendo artist allows downloads, the arrow checks the current permission and opens the file from Jamendo in your browser. On Android, **Save to phone** requests the artist-approved MP3 through the system download manager or browser. Check the phone's Downloads folder and use **Import from phone** to play the file offline.
 
-On Android, tap the arrow next to a track or in Now Playing. The APK saves the file directly in private storage. No link or external browser is needed. Use **Import from phone** in Downloads to copy an existing audio file into the app. The check mark means a local copy is ready. Open **Library &rarr; Downloads** to play saved tracks without a connection. Tap the check mark to remove a copy. Uninstalling removes downloads. Files stay inside the Android app and are limited to 250 MiB each.
+For **Save offline** on Android, tap the arrow next to a track or in Now Playing. The APK saves the file directly in private storage. No link or external browser is needed. Use **Import from phone** in Downloads to copy an existing audio file into the app. The check mark means a local copy is ready. Open **Library &rarr; Downloads** to play saved tracks without a connection. Tap the check mark to remove a copy. Uninstalling removes downloads. Files stay inside the Android app and are limited to 250 MiB each.
 
 Audius downloads require an artist-enabled, ungated download. Openverse results are limited to CC0 Freesound audio. Internet Archive results are filtered for CC0 MP3s. When Android reports no connection, Home and Search use your downloads and playback queues skip unavailable tracks. YouTube music videos use the visible online player and cannot be saved or played in the background.
 

@@ -7,7 +7,7 @@ import React, {
   useImperativeHandle,
 } from "react";
 import { Search, X, Plus, ArrowRight, Clock3 } from "lucide-react";
-import { catalog } from "./catalog.js";
+import { catalog, downloadSource } from "./catalog.js";
 
 const ideas = [
   "OPM",
@@ -43,6 +43,8 @@ export default function Discover({
   onSearch,
   onPlay,
   onAdd,
+  downloadControl,
+  suggestions,
 }) {
   const [open, show] = useState(false);
   const [index, highlight] = useState(-1);
@@ -119,6 +121,7 @@ export default function Discover({
   }, [open]);
   const songs = useMemo(() => {
     if (!open) return [];
+    if (!q && !offlineMode) return suggestions.slice(0, 4);
     const exact = cache.get(q)?.items || [];
     const prior = q
       ? [...cache.values()].reverse().flatMap((entry) => entry.items)
@@ -139,7 +142,7 @@ export default function Discover({
       }
     }
     return [...found.values()];
-  }, [open, q, cache, library]);
+  }, [open, q, cache, library, suggestions, offlineMode, downloads]);
   const choices = unique([
     ...(offlineMode ? [] : history),
     ...(offlineMode ? [] : ideas),
@@ -161,7 +164,8 @@ export default function Discover({
   };
   function choose(i) {
     close();
-    if (i >= choices.length && i < total) onPlay(i - choices.length, songs);
+    if (i >= choices.length && i < total)
+      onPlay(i - choices.length, songs, query.trim());
     else {
       const selected = choices[i] ?? query.trim();
       setQuery(selected);
@@ -294,6 +298,7 @@ export default function Discover({
                   <span>Song · {t.artist}</span>
                 </div>
               </button>
+              {downloadSource(t) && downloadControl(t)}
               <button
                 type="button"
                 title="Add to playlist"

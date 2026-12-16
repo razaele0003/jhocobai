@@ -30,6 +30,19 @@ for (const signal of [
   assert.equal(ranked[1].id, "Dawn");
   assert.equal(new Set(ranked.map((t) => t.id)).size, ranked.length);
 }
+const next = song("Second", "New", "Pop");
+const ranked = recommendations({
+  ...base,
+  likes: [target],
+  recent: [target],
+  downloads: [target],
+  history: ["second", "solar"],
+  shelf: [
+    { key: "second", songs: [next] },
+    { key: "solar", songs: [target] },
+  ],
+});
+assert.equal(ranked[0].id, "Second");
 const server = await preview({
   preview: { host: "127.0.0.1", port: 4197, strictPort: true },
 });
@@ -51,12 +64,14 @@ try {
     const q = new URL(r.request().url()).searchParams.get("query");
     return r.fulfill({
       json: {
-        data: (q ? [target] : trending).map((t) => ({
+        data: (q === "second" ? [next] : q ? [target] : trending).map((t) => ({
           ...t,
           stream: { url: "https://cdn.example.org/tracks/cidstream/token123" },
           duration: 180,
           user: { name: t.artist },
           is_streamable: true,
+          is_downloadable: true,
+          is_download_gated: false,
         })),
       },
     });
@@ -72,10 +87,23 @@ try {
     await p.evaluate(() => JSON.stringify(localStorage).includes("token123")),
     false,
   );
+  await input.fill("second");
+  await input.press("Enter");
+  await p.locator(".song").getByText("Second", { exact: true }).waitFor();
+  await p.locator("nav").getByText("Home").click();
+  await p
+    .locator(".recommendations strong")
+    .first()
+    .getByText("Second")
+    .waitFor();
+  await p.locator('.save-card [title="Download song"]').first().waitFor();
   await p.route("https://**/*", (r) => r.abort());
   await p.reload();
   await p.getByText("Made for you").waitFor();
-  assert.equal(await p.locator(".cards strong").first().textContent(), "Solar");
+  assert.equal(
+    await p.locator(".cards strong").first().textContent(),
+    "Second",
+  );
   console.log(
     "All preference signals, local persistence and cached Home passed",
   );

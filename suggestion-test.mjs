@@ -12,10 +12,12 @@ try {
   page.setDefaultTimeout(5000);
   const requests = [];
   const song = (title) => ({
-    id: title,
+    id: title.replaceAll(" ", ""),
     title,
     user: { name: "Artist" },
     is_streamable: true,
+    is_downloadable: true,
+    is_download_gated: false,
     duration: 180,
   });
   await page.route("https://api.audius.co/**", async (route) => {

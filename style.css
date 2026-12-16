@@ -613,7 +613,7 @@ header {
   flex: 1;
   padding: 7px 12px;
 }
-.pick > button:last-child {
+.pick > button:not(:first-child) {
   width: auto;
 }
 .pick img {
@@ -811,4 +811,47 @@ header {
 }
 .converter a {
   text-decoration: underline;
+}
+
+.shelf-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.shelf-heading button,
+.availability {
+  color: var(--purple);
+  font-size: 12px;
+}
+.recent .cards button,
+.pick-card {
+  flex: 0 0 clamp(128px, 13vw, 184px);
+  min-width: 0;
+}
+.pick-card {
+  position: relative;
+}
+.pick-card > button {
+  width: 100%;
+}
+.save-card {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  background: #16121ee8;
+  border-radius: 50%;
+}
+.cards .save-card button,
+.cards .save-card a {
+  display: flex;
+  padding: 10px;
+  color: white;
+  border-radius: 50%;
+}
+.save-card:hover {
+  background: #6440a6;
+}
+.availability {
+  display: block;
+  margin-top: 2px;
 }

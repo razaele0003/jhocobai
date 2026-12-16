@@ -26,14 +26,20 @@ try {
       PluginHeaders: [
         {
           name: "JhocoMusic",
-          methods: ["control", "offline", "importAudio"].map((name) => ({
-            name,
-            rtype: "promise",
-          })),
+          methods: ["control", "offline", "importAudio", "saveJamendo"].map(
+            (name) => ({
+              name,
+              rtype: "promise",
+            }),
+          ),
         },
       ],
       nativePromise: async (plugin, method, params) => {
         const a = params?.action;
+        if (method === "saveJamendo") {
+          localStorage.setItem("phoneDownload", params.id);
+          return {};
+        }
         if (method === "importAudio")
           return {
             song: {
@@ -80,6 +86,7 @@ try {
       json: Array.from({ length: 30 }, (_, i) => ({
         id: "jamendo:" + i,
         title: "Ako " + i,
+        artistDownload: i === 1,
         artist: "Other",
         duration: 123,
         stream: "https://prod-1.storage.jamendo.com/?trackid=" + i,
@@ -90,8 +97,8 @@ try {
     r.fulfill({
       json: {
         data: ["One", "Two"].map((title, i) => ({
-          id: "song" + i,
-          title,
+          id: (r.request().url().includes("genre=") ? "rap" : "song") + i,
+          title: r.request().url().includes("genre=") ? "Rap mix" + i : title,
           user: { name: "Artist" },
           duration: 200,
           is_downloadable: !i,
@@ -109,6 +116,7 @@ try {
           {
             id: "bagyo",
             title: target,
+            genre: "Hip-Hop/Rap",
             user: { name: "YOWPAR" },
             duration: 180,
             is_streamable: true,
@@ -125,7 +133,7 @@ try {
   );
   await p.goto("http://127.0.0.1:4186");
   assert.equal(await p.locator("nav").getByText("YouTube").count(), 0);
-  await p.locator('[title="Save offline"]').waitFor();
+  await p.locator('.row [title="Save offline"]').waitFor();
   assert.equal(
     await p
       .getByText("Downloadable", { exact: true })
@@ -134,9 +142,17 @@ try {
   );
   await p.locator(".song").nth(1).waitFor({ state: "detached" });
   await p.reload();
-  await p.locator('[title="Save offline"]').waitFor();
+  await p.locator('.row [title="Save offline"]').waitFor();
   assert.equal(await p.locator(".song").count(), 1);
   const field = p.getByRole("combobox");
+  await field.click();
+  await p.locator('.pick [title="Save offline"]').waitFor();
+  assert.ok(
+    await p
+      .locator(".pick strong")
+      .first()
+      .evaluate((el) => el.offsetWidth > 35),
+  );
   await field.fill(query);
   await field.press("Enter");
   await p.locator(".song").getByText(target, { exact: true }).waitFor();
@@ -145,7 +161,13 @@ try {
   assert.equal(await field.inputValue(), query);
   assert.equal(sources.size, 4);
   await p.getByText("Downloadable", { exact: true }).click();
-  await p.getByText(/No downloadable matches/).waitFor();
+  await p.locator('.row [title="Save to phone"]').click();
+  assert.equal(await p.locator(".song").count(), 1);
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("phoneDownload")),
+    "1",
+  );
+  await p.locator(".toast").click();
   await field.press("Enter");
   await p.locator(".song").getByText(target, { exact: true }).waitFor();
   assert.equal(
@@ -169,7 +191,17 @@ try {
     await p.locator('[title="Pause"]').click();
   }
   await p.locator("nav").getByText("Home").click();
-  await p.locator('[title="Save offline"]').waitFor();
+  await p.locator('.row [title="Save offline"]').waitFor();
+  await p.locator(".recommendations strong").getByText("Rap mix0").waitFor();
+  assert.equal(
+    await p.locator('.save-card [title="Streaming only"]').count(),
+    0,
+  );
+  if (process.env.VITE_API_ORIGIN || process.env.GITHUB_ACTIONS) {
+    await p.locator(".recent").getByText(target, { exact: true }).waitFor();
+    await p.reload();
+    await p.locator(".recent").getByText(target, { exact: true }).waitFor();
+  }
   await p.getByText("All music", { exact: true }).click();
   await p.locator(".song").nth(1).waitFor();
   await p.locator(".song").first().click();
@@ -177,7 +209,7 @@ try {
   await p.locator('.tools [title="Remove download"]').waitFor();
   await p.locator('.row [title="Remove download"]').waitFor();
   await p.locator('[title="Pause"]').waitFor();
-  assert.equal(await p.locator('[title="Save offline"]').count(), 0);
+  assert.equal(await p.locator('.row [title="Save offline"]').count(), 0);
   await p.locator('[title="Next"]').click();
   await p.locator(".now").getByText("Two", { exact: true }).waitFor();
   await p.locator('.tools [title="Streaming only"]').click();

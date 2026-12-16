@@ -31,6 +31,8 @@ import {
   catalog,
   audioForSearch,
   downloadUrl,
+  downloadSource,
+  downloadableTracks,
   directLink,
   findBackup,
   streamRoutes,
@@ -85,12 +87,7 @@ function App() {
   const downloadsOnly = page === "Search" ? searchDownloads : homeDownloads;
   const restrictCatalog = page === "Home" && homeDownloads;
   const tracks = useMemo(
-    () =>
-      downloadsOnly
-        ? results
-            .map((t) => (downloadUrl(t) ? t : t.alternates?.find(downloadUrl)))
-            .filter(Boolean)
-        : results,
+    () => (downloadsOnly ? downloadableTracks(results) : results),
     [results, downloadsOnly],
   );
   const [likes, like] = saved("likes", []),
@@ -163,23 +160,52 @@ function App() {
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState("");
   const offline = (t) => downloads.some((d) => d.id === t.id);
-  const personalized = home && genre === "All";
+  const personalized =
+    (home || (page === "Search" && !term)) && genre === "All";
+  const recentTracks = offlineHome ? recent.filter(offline) : recent;
+  const latest = shelf.find((e) => e.key === history[0]?.toLowerCase())
+    ?.songs[0];
+  const relatedGenre =
+    (personalized || (page === "Search" && term)) &&
+    !offlineMode &&
+    latest &&
+    !downloadSource(latest)
+      ? latest.genre
+      : "";
+  const [related, setRelated] = useState([]);
+  useEffect(() => {
+    setRelated([]);
+    if (!relatedGenre) return;
+    const controller = new AbortController();
+    catalog("", relatedGenre, controller.signal, 30, true)
+      .then((songs) => {
+        if (!controller.signal.aborted) setRelated(songs);
+      })
+      .catch(() => {
+        /* Keep the local mix when the genre lookup is unavailable. */
+      });
+    return () => controller.abort();
+  }, [relatedGenre]);
   const picks = useMemo(
     () =>
       personalized
-        ? recommendations({
-            shelf,
-            history,
-            likes,
-            recent,
-            lists,
-            downloads,
-            trending: tracks,
-          }).filter((t) => !downloadsOnly || downloadUrl(t) || offline(t))
+        ? downloadableTracks(
+            recommendations({
+              shelf,
+              history,
+              likes,
+              recent,
+              lists,
+              downloads,
+              trending: tracks,
+              related,
+              eligible: downloadSource,
+            }),
+          )
         : [],
     [
-      downloadsOnly,
       personalized,
+      related,
       shelf,
       history,
       likes,
@@ -189,7 +215,12 @@ function App() {
       tracks,
     ],
   );
-  const mixTracks = offlineHome ? downloads : picks.length ? picks : tracks;
+  const suggestions = picks.length ? picks : downloadableTracks(tracks);
+  const mixTracks = offlineHome
+    ? downloads
+    : suggestions.length
+      ? suggestions
+      : tracks;
   const localCatalog = useMemo(
     () => shelf.flatMap((entry) => entry.songs),
     [shelf],
@@ -343,20 +374,32 @@ function App() {
     }
   }
   function downloadControl(t, player = false) {
-    if (!offline(t) && !downloadUrl(t) && (android || !t.artistDownload)) {
-      const alternate = t.alternates?.find(downloadUrl);
-      if (alternate) t = alternate;
-    }
+    if (!offline(t)) t = downloadSource(t) || t;
     const url = downloadUrl(t);
     const savedHere = android && offline(t);
     if (!url && !savedHere) {
-      if (
-        !android &&
-        provider(t) === "Jamendo" &&
-        t.artistDownload === true &&
-        /^jamendo:\d+$/.test(t.id)
-      ) {
-        return (
+      if (downloadSource(t)) {
+        return android ? (
+          <button
+            type="button"
+            title="Save to phone"
+            aria-label={"Save to phone " + t.title}
+            onClick={async () => {
+              try {
+                await music.saveJamendo({ id: t.id.slice(8), title: t.title });
+                fail(
+                  "Download requested. Check your phone's Downloads, then import the MP3 for offline playback.",
+                );
+              } catch {
+                fail(
+                  "Could not start the download. Check your phone's download settings.",
+                );
+              }
+            }}
+          >
+            <Download />
+          </button>
+        ) : (
           <a
             className="track-download"
             href={
@@ -375,6 +418,7 @@ function App() {
       }
       return player || page === "Search" ? (
         <button
+          type="button"
           title="Streaming only"
           aria-label="Streaming only"
           onClick={() =>
@@ -404,6 +448,7 @@ function App() {
     const busy = pending.includes(t.id);
     return (
       <button
+        type="button"
         title={savedHere ? "Remove download" : "Save offline"}
         aria-label={
           (savedHere ? "Remove download of " : "Save offline ") + t.title
@@ -421,6 +466,28 @@ function App() {
       </button>
     );
   }
+  function recommendationCards(suggestions, heading) {
+    return suggestions.length ? (
+      <section className="recommendations">
+        <h2>{heading}</h2>
+        <div className="cards">
+          {suggestions.slice(0, 8).map((t, i) => (
+            <div className="pick-card" key={t.id}>
+              <button
+                onPointerDown={() => prepare(t)}
+                onClick={() => start(i, suggestions)}
+              >
+                <Cover track={t} />
+                <strong>{t.title}</strong>
+                <span>{t.artist}</span>
+              </button>
+              <div className="save-card">{downloadControl(t)}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+    ) : null;
+  }
   const pause = () => (android ? control("pause") : audio.current.pause());
   const list = lists.find((l) => l.id === page);
   const allRows = offlineHome
@@ -429,6 +496,7 @@ function App() {
       {
         Favorites: likes,
         Recent: recent,
+        Search: !term && !offlineMode ? suggestions : tracks,
         Queue: queue,
         Downloads: downloads,
       }[page] ??
@@ -482,7 +550,7 @@ function App() {
         (partial) => {
           setTracks(partial);
           if (genre === "All" && term && partial.length)
-            setShelf(updateShelf(shelf, term, partial));
+            setShelf((old) => updateShelf(old, term, partial));
         },
       );
       if (controller.signal.aborted) return;
@@ -513,7 +581,7 @@ function App() {
         setQueue(refresh);
       }
       if (genre === "All" && songs.length)
-        setShelf(updateShelf(shelf, term, songs));
+        setShelf((old) => updateShelf(old, term, songs));
       message(songs.length ? "" : "No matches. Try another title.");
     }
     load().catch(() => {
@@ -820,7 +888,20 @@ function App() {
             searchRef={input}
             tracks={tracks}
             onAdd={add}
-            onPlay={start}
+            downloadControl={downloadControl}
+            suggestions={suggestions}
+            onPlay={(index, songs, q) => {
+              if (q && !offlineMode && !/^https?:/i.test(q)) {
+                remember((old) =>
+                  [
+                    q,
+                    ...old.filter((v) => v.toLowerCase() !== q.toLowerCase()),
+                  ].slice(0, 8),
+                );
+                setShelf((old) => updateShelf(old, q, songs));
+              }
+              start(index, songs);
+            }}
             onSearch={(q) => {
               setSearchDownloads(false);
               const id = !offlineMode && videoId(q);
@@ -900,7 +981,13 @@ function App() {
                 {offlineHome
                   ? "Music saved on this device."
                   : picks.length
-                    ? "Inspired by your searches, listens and saved music."
+                    ? relatedGenre && related.length
+                      ? relatedGenre +
+                        " and more, inspired by your search for " +
+                        history[0]
+                      : history[0]
+                        ? "Inspired by your search for " + history[0]
+                        : "Inspired by your listens and saved music."
                     : provider(tracks[0]) === "Jamendo"
                       ? "Stream independent music from Jamendo."
                       : tracks[0]?.stream
@@ -917,6 +1004,27 @@ function App() {
                 Play mix
               </button>
             </article>
+            {recentTracks.length > 0 && (
+              <section className="recent">
+                <div className="shelf-heading">
+                  <h2>Recently played</h2>
+                  <button onClick={() => navigate("Recent")}>Show all</button>
+                </div>
+                <div className="cards">
+                  {recentTracks.slice(0, 8).map((t, i) => (
+                    <button
+                      key={t.id}
+                      onPointerDown={() => prepare(t)}
+                      onClick={() => start(i, recentTracks)}
+                    >
+                      <Cover track={t} />
+                      <strong>{t.title}</strong>
+                      <span>{t.artist}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
             {!offlineHome && (
               <>
                 <div className="chips">
@@ -938,26 +1046,10 @@ function App() {
                     </button>
                   ))}
                 </div>
-                <h2>
-                  {picks.length
-                    ? "Recommended for you"
-                    : tracks[0]?.stream
-                      ? provider(tracks[0]) + " picks"
-                      : "Trending now"}
-                </h2>
-                <div className="cards">
-                  {mixTracks.slice(0, 6).map((t, i) => (
-                    <button
-                      key={t.id}
-                      onPointerDown={() => prepare(t)}
-                      onClick={() => start(i, mixTracks)}
-                    >
-                      <Cover track={t} />
-                      <strong>{t.title}</strong>
-                      <span>{t.artist}</span>
-                    </button>
-                  ))}
-                </div>
+                {recommendationCards(
+                  suggestions,
+                  picks.length ? "Recommended for you" : "Downloadable picks",
+                )}
               </>
             )}
           </>
@@ -1143,6 +1235,19 @@ function App() {
                         ? " · " + provider(t)
                         : ""}
                     </span>
+                    {page === "Search" && !offlineMode && (
+                      <small className="availability">
+                        {offline(t)
+                          ? "Saved offline"
+                          : downloadSource(t)
+                            ? android
+                              ? downloadUrl(downloadSource(t))
+                                ? "Save offline"
+                                : "Save to phone"
+                              : "Download"
+                            : "Streaming only"}
+                      </small>
+                    )}
                   </div>
                 </button>
 
@@ -1172,6 +1277,14 @@ function App() {
             ))}
           </>
         )}
+        {page === "Search" &&
+          term &&
+          downloadsOnly &&
+          relatedGenre &&
+          recommendationCards(
+            downloadableTracks(related),
+            "More in " + relatedGenre,
+          )}
       </main>
       <footer>
         <audio

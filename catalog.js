@@ -67,6 +67,23 @@ export function downloadUrl(track) {
     return track.stream;
   return null;
 }
+export function downloadSource(t) {
+  const versions = [t, ...(t.alternates || [])];
+  return (
+    versions.find(downloadUrl) ||
+    versions.find(
+      (v) => v.artistDownload === true && /^jamendo:\d{1,12}$/.test(v.id),
+    )
+  );
+}
+export function downloadableTracks(songs) {
+  const unique = new Map();
+  for (const song of songs) {
+    const source = downloadSource(song);
+    if (source && !unique.has(source.id)) unique.set(source.id, source);
+  }
+  return [...unique.values()];
+}
 export async function catalog(
   query,
   genre,
@@ -90,8 +107,14 @@ export async function catalog(
   const primaryJobs = [
     collect(1, audiusTracks(query, genre, signal, limit, downloadsOnly)),
   ];
-  if (!downloadsOnly)
-    primaryJobs.push(collect(0, jamendoTracks(query, genre, signal, limit)));
+  primaryJobs.push(
+    collect(
+      0,
+      jamendoTracks(query, genre, signal, limit).then((items) =>
+        downloadsOnly ? items.filter(downloadSource) : items,
+      ),
+    ),
+  );
   const extra = [];
   // Expand submitted searches without sending every keystroke to all four services.
   if (query && limit >= 10) {
@@ -173,7 +196,11 @@ export function mergeCatalog(groups, limit = 30, query = "") {
     const scores = new Map(
       merged.map((t) => [t.id, relevance(t, phrase, tokens)]),
     );
-    merged.sort((a, b) => scores.get(b.id) - scores.get(a.id));
+    merged.sort(
+      (a, b) =>
+        scores.get(b.id) - scores.get(a.id) ||
+        Number(!!downloadSource(b)) - Number(!!downloadSource(a)),
+    );
   }
   // Only the compact suggestion list and Home have a combined result cap.
   return query && limit >= 10 ? merged : merged.slice(0, limit);

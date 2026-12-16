@@ -1,5 +1,9 @@
 package app.jhocobai.music;
 
+import android.app.DownloadManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -34,6 +38,33 @@ public class MusicPlugin extends Plugin {
     }
     @Override protected void handleOnDestroy() {
         main.post(()->{ if(controller!=null) MediaController.releaseFuture(controller); });
+    }
+
+    @PluginMethod public void saveJamendo(PluginCall call) {
+        String id = call.getString("id", "");
+        if (!id.matches("[0-9]{1,12}")) {
+            call.reject("Invalid track");
+            return;
+        }
+        Uri uri = Uri.parse("https://jhocobai.vercel.app/api/jamendo?download=" + id);
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                getActivity().startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            } else {
+                String title = call.getString("title", "Jhocobai")
+                    .replaceAll("[^\\p{L}\\p{N} _-]", "").trim();
+                String name = title.substring(0, Math.min(60, title.length())) + "-" + id + "-" + System.currentTimeMillis() + ".mp3";
+                DownloadManager manager = (DownloadManager)getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+                manager.enqueue(new DownloadManager.Request(uri)
+                    .setTitle(name)
+                    .setMimeType("audio/mpeg")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name));
+            }
+            call.resolve();
+        } catch (RuntimeException e) {
+            call.reject("Could not start the phone download", e);
+        }
     }
 
     @PluginMethod public void control(PluginCall call) {

@@ -19,6 +19,8 @@ const tracks = [
 ].map((t) => ({
   ...t,
   is_streamable: true,
+  is_downloadable: true,
+  is_download_gated: false,
   duration: 120,
   user: { name: "Artist" },
   artwork: {

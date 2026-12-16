@@ -1,4 +1,5 @@
-﻿const shelfKey = "home-catalog-v1";
+import { downloadSource } from "./catalog.js";
+const shelfKey = "home-catalog-v1";
 const week = 7 * 24 * 60 * 60 * 1000;
 export function readShelf() {
   try {
@@ -12,7 +13,18 @@ export function readShelf() {
 }
 export function updateShelf(shelf, term, songs) {
   const key = term.toLowerCase();
-  const entry = { key, at: Date.now(), songs: songs.slice(0, key ? 16 : 30) };
+  const entry = {
+    key,
+    at: Date.now(),
+    songs: key
+      ? [
+          ...new Set([
+            ...songs.slice(0, 6),
+            ...songs.filter(downloadSource).slice(0, 16),
+          ]),
+        ]
+      : songs.slice(0, 30),
+  };
   const entries = [
     entry,
     ...shelf.filter((e) => e.key !== key && Date.now() - e.at < week),
@@ -32,6 +44,8 @@ export function recommendations({
   lists,
   downloads,
   trending,
+  related = [],
+  eligible = () => true,
 }) {
   const saved = lists.flatMap((l) => l.songs);
   if (
@@ -67,13 +81,28 @@ export function recommendations({
     const order = queries.indexOf(entry.key);
     if (order < 0) continue;
     entry.songs.forEach((t, i) => {
-      candidates.set(t.id, t);
-      add(sources, t.id, 8 / (1 + order + i / 5));
+      if (!candidates.has(t.id)) candidates.set(t.id, t);
+      const text = (t.artist + " " + t.title).toLowerCase();
+      const tokens = entry.key.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      const strong =
+        tokens.length && tokens.every((word) => text.includes(word));
+      if (strong || tokens.length === 1) {
+        add(sources, t.id, (order === 0 ? 40 : 8) / (1 + order + i / 12));
+        if (!order && i < 4) {
+          add(artists, t.artist.toLowerCase(), 8);
+          add(genres, t.genre, 3);
+        }
+      }
     });
   }
+  related.slice(0, 6).forEach((t, i) => {
+    if (!candidates.has(t.id)) candidates.set(t.id, t);
+    add(sources, t.id, 28 - i);
+  });
   for (const t of [...recent, ...likes, ...saved, ...downloads, ...trending])
-    candidates.set(t.id, t);
+    if (!candidates.has(t.id)) candidates.set(t.id, t);
   const ranked = [...candidates.values()]
+    .filter(eligible)
     .map((t) => {
       const artist = t.artist.toLowerCase();
       const text = (
@@ -86,7 +115,7 @@ export function recommendations({
       const match = queries.findIndex((q) => q.length >= 2 && text.includes(q));
       const score =
         (sources.get(t.id) || 0) +
-        (match < 0 ? 0 : 6 / (1 + match)) +
+        (match < 0 ? 0 : match === 0 ? 36 : 6 / (1 + match)) +
         Math.min(12, artists.get(artist) || 0) +
         Math.min(5, genres.get(t.genre) || 0) +
         Math.min(5, (familiar.get(t.id) || 0) * 0.5);

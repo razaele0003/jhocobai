@@ -71,7 +71,7 @@ const signal = new AbortController().signal;
 const all = await catalog("folk", "All", signal);
 assert.deepEqual(
   all.map((t) => t.id),
-  ["jamendo:123", "song0", "song1", "song2"],
+  ["jamendo:123", "song1", "song0", "song2"],
 );
 const match = { id: "xyz", title: "Song", artist: "Artist", duration: 121 };
 const merged = mergeCatalog([songs, [match]]);
@@ -89,7 +89,7 @@ assert.deepEqual(
   ["song1"],
 );
 assert.match(downloadUrl(eligible[0]), /song1\/download/);
-assert.equal(calls, 1);
+assert.equal(calls, 2);
 assert.equal(provider((await catalog("folk", "All", signal))[0]), "Audius");
 console.log(
   "Jamendo priority, validation, failover and download permissions passed",
