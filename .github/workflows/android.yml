@@ -15,6 +15,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
       - run: npm ci
       - run: npm run build
         env:

@@ -13,6 +13,7 @@ const day = new Intl.DateTimeFormat(undefined, {
 
 export default function StreamShelf({
   title,
+  audioOnly,
   items,
   play,
   region,
@@ -37,7 +38,7 @@ export default function StreamShelf({
   return (
     <section className="streams">
       <div className="stream-head">
-        <h2>{title}</h2>
+        {title && <h2>{title}</h2>}
         {region && (
           <select
             aria-label="Music region"
@@ -97,7 +98,11 @@ export default function StreamShelf({
                 <img src={t.image || "/icon.svg"} alt="" loading="lazy" />
                 <div>
                   <strong>{t.title}</strong>
-                  <span>{t.artist} · YouTube</span>
+                  <span>
+                    {audioOnly
+                      ? t.artist.replace(/ - Topic$/i, "")
+                      : t.artist + " \u00b7 YouTube"}
+                  </span>
                   {region && t.publishedAt && (
                     <small>
                       {t.region &&

@@ -36,6 +36,7 @@ import {
   combineStreams,
   musicStreams,
 } from "./streams.js";
+import { audioQueue } from "./audioQueue.js";
 import VideoPlayer from "./VideoPlayer.jsx";
 import {
   matchReleases,
@@ -113,7 +114,6 @@ function App() {
   const [newest, setNewest] = saved("apple-newest", false);
   const [deezerSongs, setDeezerSongs] = useState([]);
   const [appleSongs, setAppleSongs] = useState([]);
-  const [embed, setEmbed] = useState(null);
   const [resolving, setResolving] = useState("");
   const resolveRequest = useRef(null);
   const videoController = useRef(null);
@@ -188,7 +188,7 @@ function App() {
   const [refreshTick, refreshCatalog] = useState(0);
   const lastScope = useRef("");
   useEffect(() => {
-    if (!connected || (!home && page !== "Search") || video || embed) return;
+    if (!connected || (!home && page !== "Search") || video) return;
     const period = 15 * 60 * 1000;
     let checked = Date.now();
     function check() {
@@ -202,7 +202,7 @@ function App() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [connected, home, page, term, genre, video, embed]);
+  }, [connected, home, page, term, genre, video]);
   const offlineHome = offlineMode && home;
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState("");
@@ -553,11 +553,34 @@ function App() {
         : [],
     [page, term, downloads],
   );
+  const [cloud, setCloud] = useState({ query: "", items: [] });
+  const audioQuery =
+    android && page === "Search" && !downloadsOnly && !offlineMode ? term : "";
+  useEffect(() => {
+    if (!audioQuery) return;
+    let live = true;
+    music
+      .searchAudio({ provider: "sc", query: audioQuery })
+      .then((result) => {
+        if (live && Array.isArray(result?.items))
+          setCloud({ query: audioQuery, items: result.items });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [audioQuery, retry, refreshTick]);
+  const cloudRows =
+    audioQuery && cloud.query === audioQuery ? cloud.items : null;
   const searchRows = useMemo(() => {
-    if (!savedMatches.length) return tracks;
+    if (!savedMatches.length && !cloudRows?.length) return tracks;
     const ids = new Set(savedMatches.map((t) => t.id));
-    return [...savedMatches, ...tracks.filter((t) => !ids.has(t.id))];
-  }, [savedMatches, tracks]);
+    return [
+      ...savedMatches,
+      ...tracks.filter((t) => !ids.has(t.id)),
+      ...(cloudRows || []),
+    ];
+  }, [savedMatches, tracks, cloudRows]);
   const allRows = offlineHome
     ? downloads
     : (list?.songs ??
@@ -693,6 +716,7 @@ function App() {
     page === "Search" && !offlineMode && !downloadsOnly ? term : "",
     refreshTick,
     retry + ":" + videoRetry,
+    android ? music : null,
   );
   const musicVideos = useMemo(
     () =>
@@ -707,7 +731,6 @@ function App() {
   useEffect(() => {
     setAppleSongs([]);
     setDeezerSongs([]);
-    setEmbed(null);
   }, [page, term, offlineMode, downloadsOnly, retry]);
   useEffect(() => {
     if (offlineMode || page !== "Search" || !term || downloadsOnly) return;
@@ -769,23 +792,25 @@ function App() {
     return () => resolveRequest.current?.abort();
   }, [term, page, downloadsOnly, retry, offlineMode]);
 
-  function openPreview(song, service) {
-    cancelResolution();
-    webRequest.current?.abort();
-    if (!android) audio.current.onerror = null;
-    pause();
-    watch("");
-    setEmbed({ song, service });
-    document.querySelector("main").scrollTop = 0;
-  }
-  function previewAvailable(song) {
-    if (song.apple) openPreview(song, "Apple Music");
-    else if (song.deezer) openPreview(song, "Deezer");
-    else fail("This recording is currently unavailable.");
-  }
   async function playRelease(song, audioTrack) {
     cancelResolution();
-    if (audioTrack) return start(0, [audioTrack]);
+    if (audioTrack) {
+      if (android && audioTrack.id.startsWith("sc:") && song.video)
+        return start(0, [
+          {
+            ...audioTrack,
+            alternates: [
+              audioQueue(
+                song.video.id,
+                [song.video],
+                { song, clips: [song.video] },
+                [],
+              )[0],
+            ],
+          },
+        ]);
+      return start(0, [audioTrack]);
+    }
     let clips = playbackVideos(song, musicVideos);
     if (!clips.length) {
       const request = new AbortController();
@@ -808,21 +833,37 @@ function App() {
         );
         if (response.ok) clips = playbackVideos(song, await response.json());
       } catch {
-        /* Keep the service player available during an outage. */
+        /* The on-device catalog is independent of server quotas. */
+      }
+      if (android && !clips.length && !request.signal.aborted) {
+        try {
+          const result = await music.searchAudio({ provider: "yt", query: q });
+          clips = playbackVideos(song, result?.items || []);
+        } catch {}
       }
       if (request.signal.aborted) return;
       setResolving("");
       resolveRequest.current = null;
     }
     if (clips.length) openVideo(clips[0].id, { song, clips });
-    else previewAvailable(song);
+    else {
+      const backup = playbackVideos(song, cloudRows || [])[0];
+      if (backup) start(0, [backup]);
+      else fail("No full recording matched. Try another version below.");
+    }
   }
-  function openVideo(id, session = null, source = shownVideos) {
+  function openVideo(
+    id,
+    session = null,
+    source = shownVideos,
+    embedded = false,
+  ) {
     cancelResolution();
+    if (android && !embedded)
+      return start(0, audioQueue(id, source, session, searchRows));
     setReleaseSession(session);
     setVideoPlayback({});
     setEmbedError(false);
-    setEmbed(null);
     const at = source.findIndex((t) => t.id === id);
     const ordered =
       at < 0 ? source : source.slice(at).concat(source.slice(0, at));
@@ -913,9 +954,13 @@ function App() {
   function start(i, songs = rows) {
     if (!songs[i]) return;
     cancelResolution();
-    setEmbed(null);
     // A single search match still needs a queue when it ends in the background.
-    if (songs.length === 1 && (page === "Search" || home) && !offlineMode) {
+    if (
+      songs.length === 1 &&
+      !songs[0].id.startsWith("yt:") &&
+      (page === "Search" || home) &&
+      !offlineMode
+    ) {
       const selected = songs[0];
       const pool = [...related, ...tracks, ...(cachedHome || []), ...recent];
       const more = new Map();
@@ -987,7 +1032,6 @@ function App() {
     cancelResolution();
     watch("");
     fail("");
-    setEmbed(null);
     if (android) return control("play");
     audio.current.play().catch((e) => {
       if (e.name !== "AbortError" && !audio.current.error)
@@ -1057,6 +1101,10 @@ function App() {
     </button>
   );
   function favorite(t, isVideo = false) {
+    if (android && t.id.startsWith("yt:")) {
+      t = { ...t, id: t.id.slice(3) };
+      isVideo = true;
+    }
     const active = isVideo
       ? favoriteVideos.some((v) => v.id === t.id)
       : liked(t);
@@ -1099,13 +1147,23 @@ function App() {
       <p>
         Choose your own video or audio file, up to one hour. Conversion stays on
         this device. Powered by{" "}
-        <a href="https://mediabunny.dev/" target="_blank" rel="noreferrer">
-          Mediabunny
-        </a>{" "}
-        and{" "}
-        <a target="_blank" rel="noreferrer" href="https://lame.sourceforge.io/">
-          LAME
-        </a>
+        {android ? (
+          "Mediabunny and LAME"
+        ) : (
+          <>
+            <a href="https://mediabunny.dev/" target="_blank" rel="noreferrer">
+              Mediabunny
+            </a>{" "}
+            and{" "}
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href="https://lame.sourceforge.io/"
+            >
+              LAME
+            </a>
+          </>
+        )}
         .
       </p>
       <div role="status">{conversion}</div>
@@ -1135,10 +1193,17 @@ function App() {
           {lists.map((l) => nav(l.id, ListMusic, l.name))}
         </section>
         <small>
-          Catalog by{" "}
-          <a href={tracks[0]?.source || "https://audius.co"} target="_blank">
-            {provider(tracks[0])} ↗
-          </a>
+          {!android && (
+            <>
+              Catalog by{" "}
+              <a
+                href={tracks[0]?.source || "https://audius.co"}
+                target="_blank"
+              >
+                {provider(tracks[0])} ↗
+              </a>
+            </>
+          )}
         </small>
       </aside>
       <main>
@@ -1169,7 +1234,7 @@ function App() {
               const id = !offlineMode && videoId(q);
               if (id) {
                 submit("");
-                openVideo(id);
+                openVideo(id, null, []);
                 return;
               }
               if (q && !/^https?:/i.test(q))
@@ -1221,6 +1286,25 @@ function App() {
             ))}
           </div>
         )}
+        {android &&
+          !video &&
+          current?.id.startsWith("yt:") &&
+          lastError.current &&
+          !playing &&
+          !offlineMode && (
+            <button
+              onClick={() =>
+                openVideo(
+                  current.id.slice(3),
+                  null,
+                  [{ ...current, id: current.id.slice(3) }],
+                  true,
+                )
+              }
+            >
+              Try YouTube in Jhocobai
+            </button>
+          )}
         {video && (
           <div className="video">
             <button onClick={() => watch("")}>
@@ -1256,15 +1340,6 @@ function App() {
                   : "This video cannot play here. Try another version."}
               </p>
             )}
-            {playingRelease &&
-              (playingRelease.apple || playingRelease.deezer) && (
-                <button
-                  className="preview-option"
-                  onClick={() => previewAvailable(playingRelease)}
-                >
-                  Try a preview instead
-                </button>
-              )}
             {audioOption && (
               <div className="audio-version">
                 <button
@@ -1288,6 +1363,7 @@ function App() {
         )}
         {browseStreams && (
           <StreamShelf
+            audioOnly={android}
             title="Music charts"
             key={region}
             regions={feed.regions}
@@ -1419,57 +1495,15 @@ function App() {
           </div>
         ) : (
           <>
-            {embed && (
-              <section className="apple-player">
-                <button onClick={() => setEmbed(null)}>
-                  <X /> Close {embed.service}
-                </button>
-                <strong>
-                  {embed.song.title} &middot; {embed.song.artist}
-                </strong>
-                <p>
-                  {embed.service === "Deezer"
-                    ? "Deezer preview"
-                    : "Apple Music preview. Full playback may require a subscription."}
-                </p>
-                <iframe
-                  key={embed.service + embed.song.key}
-                  title={embed.service + " - " + embed.song.title}
-                  src={
-                    embed.service === "Deezer"
-                      ? "https://widget.deezer.com/widget/dark/track/" +
-                        embed.song.deezer.id
-                      : embed.song.apple.url.replace(
-                          "https://music.apple.com/",
-                          "https://embed.music.apple.com/",
-                        )
-                  }
-                  allow="autoplay; encrypted-media"
-                />
-                {embed.song.apple && embed.song.deezer && (
-                  <button
-                    onClick={() =>
-                      openPreview(
-                        embed.song,
-                        embed.service === "Deezer" ? "Apple Music" : "Deezer",
-                      )
-                    }
-                  >
-                    Try {embed.service === "Deezer" ? "Apple Music" : "Deezer"}{" "}
-                    preview
-                  </button>
-                )}
-              </section>
-            )}
             {page === "Search" &&
               term &&
               !downloadsOnly &&
               !offlineMode &&
-              !video &&
-              !embed && (
+              !video && (
                 <ReleaseResults
                   {...{
                     matches,
+                    android,
                     term,
                     playRelease,
                     resolving,
@@ -1485,6 +1519,7 @@ function App() {
               !offlineMode &&
               searchFeed.artist && (
                 <StreamShelf
+                  audioOnly={android}
                   key={term}
                   title={
                     searchFeed.artist.name.replace(/ - Topic$/i, "") + " songs"
@@ -1500,43 +1535,72 @@ function App() {
             {!offlineMode &&
               ((page === "Search" && term && !downloadsOnly) ||
                 (favoritePage && favoriteVideos.length > 0)) && (
-                <section className="music-results">
+                <section
+                  className={android ? "native-results" : "music-results"}
+                >
                   <h3>
-                    {favoritePage ? "Favorite videos" : "Music on YouTube"}
+                    {android
+                      ? favoritePage
+                        ? "Saved streams"
+                        : "Songs"
+                      : favoritePage
+                        ? "Favorite videos"
+                        : "Music on YouTube"}
                   </h3>
                   {!favoritePage && videoState === "loading" && (
-                    <p role="status">Searching YouTube...</p>
+                    <p role="status">
+                      {android ? "Finding songs..." : "Searching YouTube..."}
+                    </p>
                   )}
                   {!favoritePage &&
+                    (!android ||
+                      !(
+                        cloudRows?.length ||
+                        shownVideos.length ||
+                        searchRows.length
+                      )) &&
                     ["unavailable", "empty"].includes(videoState) && (
                       <section className="video-status">
                         <span>
                           {videoState === "empty"
-                            ? "No matching music videos."
+                            ? android
+                              ? "No matching songs."
+                              : "No matching music videos."
                             : "YouTube search is temporarily unavailable."}
                         </span>
                         {videoState === "unavailable" && (
                           <button onClick={() => retryVideo((n) => n + 1)}>
-                            Retry videos
+                            {android ? "Retry search" : "Retry videos"}
                           </button>
                         )}
                       </section>
                     )}
-                  <div>
-                    {shownVideos.map((t) => (
-                      <section className="video-card" key={t.id}>
-                        <button
-                          className="play-video"
-                          onClick={() => openVideo(t.id)}
-                        >
-                          <img loading="lazy" src={t.image} alt="" />
-                          <strong>{t.title}</strong>
-                          <span>{t.artist}</span>
-                        </button>
-                        {favorite(t, true)}
-                      </section>
-                    ))}
-                  </div>
+                  {android ? (
+                    <StreamShelf
+                      title=""
+                      key={term}
+                      items={shownVideos}
+                      play={openVideo}
+                      favorite={favorite}
+                      audioOnly
+                    />
+                  ) : (
+                    <div>
+                      {shownVideos.map((t) => (
+                        <section className="video-card" key={t.id}>
+                          <button
+                            className="play-video"
+                            onClick={() => openVideo(t.id)}
+                          >
+                            <img loading="lazy" src={t.image} alt="" />
+                            <strong>{t.title}</strong>
+                            <span>{t.artist}</span>
+                          </button>
+                          {favorite(t, true)}
+                        </section>
+                      ))}
+                    </div>
+                  )}
                   {!favoritePage && searchFeed.next && (
                     <button
                       className="more-streams"
@@ -1550,7 +1614,7 @@ function App() {
                           : "Load more results"}
                     </button>
                   )}
-                  {appleSongs.length > 0 && (
+                  {!android && appleSongs.length > 0 && (
                     <>
                       <section className="shelf-heading">
                         <h3>Apple Music</h3>
@@ -1601,15 +1665,29 @@ function App() {
                           </section>
                         ))}
                       </div>
-                      <small>
-                        Previews and full playback depend on your region and
-                        Apple Music subscription.
-                      </small>
                     </>
                   )}
-                  <h3>
-                    {favoritePage ? "Songs" : "Audio tracks and other versions"}
-                  </h3>
+                  {cloudRows?.length > 0 && (
+                    <StreamShelf
+                      title="SoundCloud"
+                      items={cloudRows}
+                      play={(id) =>
+                        start(
+                          cloudRows.findIndex((t) => t.id === id),
+                          cloudRows,
+                        )
+                      }
+                      favorite={(t) => favorite(t)}
+                      audioOnly
+                    />
+                  )}
+                  {(favoritePage || tracks.length > 0) && (
+                    <h3>
+                      {favoritePage
+                        ? "Songs"
+                        : "Audio tracks and other versions"}
+                    </h3>
+                  )}
                 </section>
               )}
             {list && (
@@ -1641,79 +1719,88 @@ function App() {
                 </div>
               </section>
             )}
-            {page !== "Downloads" && !rows.length && (
-              <p>
-                {offlineMode
-                  ? "No saved songs here. Open Downloads to import music."
-                  : page === "Search" && downloadsOnly && results.length
-                    ? "No downloadable matches. Select All music to see streaming results."
-                    : home || page === "Search"
-                      ? status
-                      : "Nothing here yet. Explore music on Home."}
-                {status.startsWith("Could") && home && (
-                  <button onClick={() => reload(retry + 1)}>Retry</button>
-                )}
-              </p>
-            )}
-            {rows.map((t, i) => (
-              <div className="row" key={t.id}>
-                <button
-                  className="song"
-                  onPointerDown={() => prepare(t)}
-                  onClick={() => start(i)}
-                >
-                  <em>{i + 1}</em>
-                  <Cover track={t} />
-                  <div>
-                    <strong className={current?.id === t.id ? "accent" : ""}>
-                      {t.title}
-                    </strong>
-                    <span>
-                      {t.artist}
-                      {page === "Search" || provider(t) === "Jamendo"
-                        ? " · " + provider(t)
-                        : ""}
-                    </span>
-                    {page === "Search" && !offlineMode && (
-                      <small className="availability">
-                        {offline(t)
-                          ? "Saved offline"
-                          : downloadSource(t)
-                            ? android
-                              ? downloadUrl(downloadSource(t))
-                                ? "Save offline"
-                                : "Save to phone"
-                              : "Download"
-                            : "Streaming only"}
-                      </small>
-                    )}
-                  </div>
-                </button>
+            {page !== "Downloads" &&
+              !rows.length &&
+              !(
+                page === "Search" &&
+                !downloadsOnly &&
+                shownVideos.length > 0
+              ) && (
+                <p>
+                  {offlineMode
+                    ? "No saved songs here. Open Downloads to import music."
+                    : page === "Search" && downloadsOnly && results.length
+                      ? "No downloadable matches. Select All music to see streaming results."
+                      : home || page === "Search"
+                        ? status
+                        : "Nothing here yet. Explore music on Home."}
+                  {status.startsWith("Could") && home && (
+                    <button onClick={() => reload(retry + 1)}>Retry</button>
+                  )}
+                </p>
+              )}
+            {rows.map((t, i) =>
+              page === "Search" &&
+              cloudRows?.some((c) => c.id === t.id) ? null : (
+                <div className="row" key={t.id}>
+                  <button
+                    className="song"
+                    onPointerDown={() => prepare(t)}
+                    onClick={() => start(i)}
+                  >
+                    <em>{i + 1}</em>
+                    <Cover track={t} />
+                    <div>
+                      <strong className={current?.id === t.id ? "accent" : ""}>
+                        {t.title}
+                      </strong>
+                      <span>
+                        {t.artist}
+                        {page === "Search" || provider(t) === "Jamendo"
+                          ? " · " + provider(t)
+                          : ""}
+                      </span>
+                      {page === "Search" && !offlineMode && (
+                        <small className="availability">
+                          {offline(t)
+                            ? "Saved offline"
+                            : downloadSource(t)
+                              ? android
+                                ? downloadUrl(downloadSource(t))
+                                  ? "Save offline"
+                                  : "Save to phone"
+                                : "Download"
+                              : "Streaming only"}
+                        </small>
+                      )}
+                    </div>
+                  </button>
 
-                {downloadControl(t)}
-                {favorite(t)}
-                <button
-                  title={list ? "Remove from playlist" : "Add to playlist"}
-                  onClick={() =>
-                    list
-                      ? save(
-                          lists.map((l) =>
-                            l === list
-                              ? {
-                                  ...l,
-                                  songs: l.songs.filter((s) => s.id !== t.id),
-                                }
-                              : l,
-                          ),
-                        )
-                      : add(t)
-                  }
-                >
-                  {list ? <X /> : <Plus />}
-                </button>
-                <span>{time(t.duration)}</span>
-              </div>
-            ))}
+                  {downloadControl(t)}
+                  {favorite(t)}
+                  <button
+                    title={list ? "Remove from playlist" : "Add to playlist"}
+                    onClick={() =>
+                      list
+                        ? save(
+                            lists.map((l) =>
+                              l === list
+                                ? {
+                                    ...l,
+                                    songs: l.songs.filter((s) => s.id !== t.id),
+                                  }
+                                : l,
+                            ),
+                          )
+                        : add(t)
+                    }
+                  >
+                    {list ? <X /> : <Plus />}
+                  </button>
+                  <span>{time(t.duration)}</span>
+                </div>
+              ),
+            )}
           </>
         )}
         {page === "Search" &&
@@ -1794,20 +1881,6 @@ function App() {
               </button>
             </div>
           </>
-        ) : embed ? (
-          <>
-            <div className="now">
-              <div>
-                <strong>{embed.song.title}</strong>
-                <span>
-                  {embed.service} &middot; {embed.song.artist}
-                </span>
-              </div>
-            </div>
-            <button onClick={() => setEmbed(null)}>
-              <X /> Close preview
-            </button>
-          </>
         ) : (
           <>
             <div className="now">
@@ -1817,6 +1890,8 @@ function App() {
                 <span>
                   {current && android && offline(current) ? (
                     current.artist + " \u00b7 Offline"
+                  ) : current && android ? (
+                    current.artist + " \u00b7 " + provider(current)
                   ) : current ? (
                     <a
                       href={

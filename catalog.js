@@ -384,6 +384,8 @@ async function archiveTracks(query, signal) {
 }
 
 export function provider(t) {
+  if (t?.id?.startsWith("yt:")) return "YouTube";
+  if (t?.id?.startsWith("sc:")) return "SoundCloud";
   if (t?.id?.startsWith("local:")) return "On device";
   if (t?.id?.startsWith("jamendo:")) return "Jamendo";
   if (t?.id?.startsWith("archive:")) return "Internet Archive";

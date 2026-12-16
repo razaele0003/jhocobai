@@ -40,6 +40,26 @@ public class MusicPlugin extends Plugin {
         main.post(()->{ if(controller!=null) MediaController.releaseFuture(controller); });
     }
 
+    private static final ExecutorService searchPool = Executors.newFixedThreadPool(2);
+    @PluginMethod public void searchAudio(PluginCall call) {
+        String query = call.getString("query","").trim();
+        String provider = call.getString("provider","");
+        if (query.isEmpty() || query.length()>200 || !("sc".equals(provider)||"yt".equals(provider))) {
+            call.reject("Invalid search");
+            return;
+        }
+        Context app = getContext().getApplicationContext();
+        searchPool.execute(()->{
+            try {
+                String data = SongResolver.python(app).getModule("song_stream")
+                    .callAttr("search",query,provider).toString();
+                JSObject result = new JSObject();
+                result.put("items",new JSArray(data));
+                call.resolve(result);
+            } catch(Exception | LinkageError ignored) { call.reject("Audio search unavailable"); }
+        });
+    }
+
     @PluginMethod public void saveJamendo(PluginCall call) {
         String id = call.getString("id", "");
         if (!id.matches("[0-9]{1,12}")) {
@@ -49,7 +69,8 @@ public class MusicPlugin extends Plugin {
         Uri uri = Uri.parse("https://jhocobai.vercel.app/api/jamendo?download=" + id);
         try {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                getActivity().startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                call.reject("Phone download requires Android 10 or newer");
+                return;
             } else {
                 String title = call.getString("title", "Jhocobai")
                     .replaceAll("[^\\p{L}\\p{N} _-]", "").trim();

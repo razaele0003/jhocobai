@@ -7,7 +7,13 @@ export function combineStreams(...lists) {
   const byId = new Map();
   for (const list of lists)
     for (const item of list) {
-      if (valid(item) && !byId.has(item.id)) byId.set(item.id, item);
+      if (
+        valid(item) &&
+        !byId.has(item.id) &&
+        !/\b(teaser|preview|snippet|trailer)\b/i.test(item.title) &&
+        (!item.duration || item.duration > 30)
+      )
+        byId.set(item.id, item);
     }
   return [...byId.values()];
 }
@@ -38,7 +44,7 @@ async function request(path, params, signal) {
   return { ...data, items: combineStreams(data.items) };
 }
 const empty = { items: [], artistItems: [], state: "", more: "" };
-export function useStreamSearch(query, refresh, retry) {
+export function useStreamSearch(query, refresh, retry, device) {
   const [data, setData] = useState(empty);
   const generation = useRef();
   useEffect(() => {
@@ -62,10 +68,19 @@ export function useStreamSearch(query, refresh, retry) {
           controller.signal,
         );
       } catch {
+        /* Try the native source if the catalog is down. */
+      }
+      if (!result?.items?.length && device && !controller.signal.aborted) {
+        try {
+          const local = await device.searchAudio({ query, provider: "yt" });
+          if (local?.items?.length) result = local;
+        } catch {}
+      }
+      if (controller.signal.aborted) return;
+      if (!result) {
         update((old) => ({ ...old, state: "unavailable" }));
         return;
       }
-      if (controller.signal.aborted) return;
       update((old) => ({
         ...old,
         items: combineStreams(result.items, old.items),
@@ -93,7 +108,7 @@ export function useStreamSearch(query, refresh, retry) {
     }
     load();
     return () => controller.abort();
-  }, [query, refresh, retry]);
+  }, [query, refresh, retry, device]);
   async function more(artist = false) {
     const current = generation.current;
     const page = artist ? data.artistNext : data.next;

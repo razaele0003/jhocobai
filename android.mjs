@@ -6,15 +6,52 @@ const manifest = "android/app/src/main/AndroidManifest.xml";
 const existing = readFileSync(manifest, "utf8");
 const version = JSON.parse(readFileSync("package.json", "utf8")).version;
 const buildNumber = Number(process.env.GITHUB_RUN_NUMBER || 1);
-writeFileSync(
-  gradle,
-  readFileSync(gradle, "utf8")
+const rootGradle = "android/build.gradle";
+const root = readFileSync(rootGradle, "utf8");
+if (!root.includes("com.chaquo.python:gradle:"))
+  writeFileSync(
+    rootGradle,
+    root.replace(
+      "dependencies {",
+      'dependencies {\n        classpath "com.chaquo.python:gradle:17.2.0"',
+    ),
+  );
+let app = readFileSync(gradle, "utf8");
+if (!app.includes("com.chaquo.python")) {
+  app = app
     .replace(
-      /dependencies \{(?!\s*implementation "androidx.media3)/,
-      `dependencies {
+      "apply plugin: 'com.android.application'",
+      "apply plugin: 'com.android.application'\napply plugin: 'com.chaquo.python'",
+    )
+    .replace(
+      /minSdkVersion .+/,
+      'minSdkVersion 24\n        ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64", "x86" }',
+    );
+  app += `
+chaquopy {
+    defaultConfig {
+        version = "3.11"
+        if (System.getenv("JHOCO_BUILD_PYTHON")) buildPython(System.getenv("JHOCO_BUILD_PYTHON"))
+        pip { install("yt-dlp==2026.12.12") }
+    }
+}
+`;
+}
+if (!app.includes("androidx.media3:media3-exoplayer:"))
+  app = app.replace(
+    /dependencies \{/,
+    `dependencies {
     implementation "androidx.media3:media3-exoplayer:1.5.1"
     implementation "androidx.media3:media3-session:1.5.1"`,
-    )
+  );
+if (!app.includes("androidx.media3:media3-exoplayer-hls:"))
+  app = app.replace(
+    'implementation "androidx.media3:media3-exoplayer:1.5.1"',
+    'implementation "androidx.media3:media3-exoplayer:1.5.1"\n    implementation "androidx.media3:media3-exoplayer-hls:1.5.1"',
+  );
+writeFileSync(
+  gradle,
+  app
     .replace(/versionCode \d+/, "versionCode " + buildNumber)
     .replace(/versionName "[^"]+"/, 'versionName "' + version + '"'),
 );
@@ -71,4 +108,14 @@ if (!existing.includes(".PlaybackService"))
         /<application(?! android:usesCleartextTraffic)/,
         '<application android:usesCleartextTraffic="false"',
       ),
+  );
+
+const installed = readFileSync(manifest, "utf8");
+if (!installed.includes("android.permission.ACCESS_WIFI_STATE"))
+  writeFileSync(
+    manifest,
+    installed.replace(
+      "</manifest>",
+      '<uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>\n</manifest>',
+    ),
   );

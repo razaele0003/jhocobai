@@ -7,7 +7,7 @@ import org.json.JSONObject;
 
 final class OfflineStore {
     static File file(Context context, String id) {
-        if (!id.matches("(openverse:|archive:|jamendo:|local:)?[a-zA-Z0-9_-]{1,100}")) throw new IllegalArgumentException();
+        if (!id.matches("(openverse:|archive:|jamendo:|local:|yt:|sc:)?[a-zA-Z0-9_-]{1,100}")) throw new IllegalArgumentException();
         return new File(context.getNoBackupFilesDir(), "song-" + id.replace(':','-') + ".audio");
     }
     // Keep a native index so a completed save survives WebView shutdown.
@@ -29,7 +29,7 @@ final class OfflineStore {
     }
     static void download(Context context, JSONObject song) throws Exception {
         String id = song.getString("id");
-        if (id.startsWith("jamendo:") || id.startsWith("local:")) throw new IOException("Streaming only");
+        if (id.startsWith("sc:") || id.startsWith("yt:") || id.startsWith("jamendo:") || id.startsWith("local:")) throw new IOException("Streaming only");
         File target = file(context,id);
         if (target.isFile()) return;
         String url;

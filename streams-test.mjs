@@ -1,3 +1,5 @@
+import { audioQueue } from "./audioQueue.js";
+import { combineStreams } from "./streams.js";
 import assert from "node:assert/strict";
 import { musicStreams, rankStreams } from "./streams.js";
 import { searchCatalog } from "./youtubeCatalog.js";
@@ -189,3 +191,39 @@ assert.deepEqual(playbackVideos(latin, choices), [
 assert.deepEqual(playbackVideos({ ...latin, album: "Other" }, choices), [
   choices[0],
 ]);
+
+const hit = {
+  id: "dN-jCoXXoos",
+  title: "How to Make a Love Song",
+  artist: "Parokya Ni Edgar - Topic",
+  duration: 130,
+};
+const another = {
+  id: "fullSong001",
+  title: "Another song",
+  artist: "Artist",
+  duration: 180,
+};
+const clip = { ...hit, id: "shortDemo01", duration: 30 };
+const teaser = { ...hit, id: "teaserDemo1", title: "Preview of a new song" };
+assert.deepEqual(combineStreams([clip, teaser, hit, hit]), [hit]);
+const cloud = {
+  id: "sc:79200179",
+  title: "Parokya ni Edgar - How to Make a Love Song",
+  artist: "Uploader",
+  duration: 130,
+};
+const playback = audioQueue(hit.id, [another, hit, clip], null, [cloud]);
+assert.equal(playback[0].artist, "Parokya Ni Edgar");
+assert.deepEqual(
+  playback.map((t) => t.id),
+  ["yt:dN-jCoXXoos", "yt:fullSong001"],
+);
+assert.equal(playback[0].alternates[0].id, cloud.id);
+assert.equal(
+  audioQueue(hit.id, [hit], null, [{ ...cloud, duration: 30 }])[0].alternates,
+  undefined,
+);
+console.log(
+  "Native playback queue, preview filtering and SoundCloud fallback passed",
+);

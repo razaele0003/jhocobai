@@ -6,6 +6,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import androidx.media3.common.*;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.ResolvingDataSource;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
@@ -23,12 +26,14 @@ import org.json.JSONObject;
 public class PlaybackService extends MediaSessionService {
     static PlaybackService active;
     ExoPlayer player;
+    SongResolver resolver;
     MediaSession session;
     JSONArray queue = new JSONArray();
     String error = "";
     int generation;
     boolean retried;
     boolean switched;
+    JSONObject secondSource;
     int failureToken;
     JSONObject failedSong;
     int directIndex = -1;
@@ -38,7 +43,11 @@ public class PlaybackService extends MediaSessionService {
     @Override public void onCreate() {
         super.onCreate();
         active = this;
+        resolver = new SongResolver(this);
+        ResolvingDataSource.Factory sources = new ResolvingDataSource.Factory(
+            new DefaultDataSource.Factory(this), resolver);
         player = new ExoPlayer.Builder(this)
+            .setMediaSourceFactory(new DefaultMediaSourceFactory(sources))
             .setLoadControl(new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(15000, 50000, 350, 1500).build())
             .setAudioAttributes(new AudioAttributes.Builder()
@@ -73,6 +82,7 @@ public class PlaybackService extends MediaSessionService {
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
                     retried=false;
                     switched=false;
+                    secondSource=null;
                 }
                 error = "";
                 updateCover(item);
@@ -83,6 +93,24 @@ public class PlaybackService extends MediaSessionService {
             @Override public void onPlayerError(PlaybackException failure) {
                 int i = player.getCurrentMediaItemIndex();
                 JSONObject song = queue.optJSONObject(i);
+                if (song != null && song.optString("id").matches("(yt|sc):.+")) {
+                    resolver.expire(song.optString("id"));
+                    JSONArray backups = song.optJSONArray("alternates");
+                    if (!switched && backups != null) {
+                        secondSource=backups.optJSONObject(1);
+                        if (recover(backups.optJSONObject(0))) return;
+                    }
+                    if (secondSource != null) {
+                        JSONObject remaining=secondSource;
+                        secondSource=null;
+                        switched=false;
+                        if (recover(remaining)) return;
+                    }
+                    player.pause();
+                    error = "Audio unavailable for this recording. Try another version.";
+                    refresh();
+                    return;
+                }
                 if (!retried && song != null && !song.has("stream") && !OfflineStore.file(PlaybackService.this,song.optString("id")).exists()) {
                     boolean alternate = i != directIndex;
                     retried = alternate;
@@ -166,6 +194,10 @@ public class PlaybackService extends MediaSessionService {
                 throw new IllegalArgumentException("Invalid Jamendo stream");
         }
         else if (local.isFile()) uri = Uri.fromFile(local);
+        else if (id.startsWith("yt:") || id.startsWith("sc:")) {
+            if (!id.matches("yt:[A-Za-z0-9_-]{11}|sc:[0-9]{1,15}")) throw new IllegalArgumentException("Invalid recording");
+            uri = Uri.parse("jhoco://song/" + id);
+        }
         else if (id.startsWith("local:")) throw new java.io.FileNotFoundException();
         else if (id.startsWith("openverse:") || id.startsWith("archive:")) uri = Uri.parse(OfflineStore.freeUrl(song));
         else {
@@ -174,7 +206,9 @@ public class PlaybackService extends MediaSessionService {
         }
         MediaMetadata.Builder meta = new MediaMetadata.Builder().setTitle(song.optString("title"))
             .setArtist(song.optString("artist")).setIsPlayable(true);
-        return new MediaItem.Builder().setMediaId(id).setUri(uri).setMediaMetadata(meta.build()).build();
+        MediaItem.Builder media = new MediaItem.Builder().setMediaId(id).setUri(uri).setMediaMetadata(meta.build());
+        if (id.startsWith("sc:")) media.setMimeType(MimeTypes.APPLICATION_M3U8);
+        return media.build();
     }
 
     void loadQueue(JSONArray songs, int index, boolean shuffle, boolean repeat, String direct) throws Exception {
@@ -185,11 +219,12 @@ public class PlaybackService extends MediaSessionService {
         JSONObject selected = songs.getJSONObject(index);
         if (direct.startsWith("https://") && Uri.parse(direct).getPath() != null
                 && Uri.parse(direct).getPath().startsWith("/tracks/cidstream/")
-                && !selected.has("stream") && !OfflineStore.file(this,selected.getString("id")).isFile()) {
+                && !selected.optString("id").contains(":") && !selected.has("stream") && !OfflineStore.file(this,selected.getString("id")).isFile()) {
             items.set(index,items.get(index).buildUpon().setUri(direct).build());
             directIndex = index;
         }
         switched=false;
+        secondSource=null;
         failedSong=null;
         queue = songs;
         generation++;

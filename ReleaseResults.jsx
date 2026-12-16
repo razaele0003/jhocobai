@@ -4,6 +4,7 @@ import { sameAudio } from "./recordings.js";
 
 export default function ReleaseResults({
   matches,
+  android,
   term,
   tracks,
   playRelease,
@@ -73,11 +74,15 @@ export default function ReleaseResults({
         </div>
         {lead && (
           <small className="stream-label">
-            {audio
-              ? "In-app audio"
-              : song.video
-                ? "YouTube \u00b7 " + song.video.artist
-                : "Tries a full stream first, then an available preview"}
+            {android
+              ? ready(song)
+                ? "In-app audio"
+                : "Find full recording"
+              : audio
+                ? "In-app audio"
+                : song.video
+                  ? "YouTube \u00b7 " + song.video.artist
+                  : "Find a full recording in Jhocobai"}
           </small>
         )}
       </section>

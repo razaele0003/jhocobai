@@ -870,12 +870,6 @@ header {
 .apple-results img {
   aspect-ratio: 1;
 }
-.apple-player iframe {
-  width: 100%;
-  height: 175px;
-  border: 0;
-  border-radius: 12px;
-}
 
 .release-results {
   margin-bottom: 24px;
@@ -958,11 +952,6 @@ header {
 .video-transport button:first-child,
 .video-transport button:last-child {
   display: flex;
-}
-.video .preview-option {
-  padding: 7px 0;
-  font-size: 13px;
-  color: var(--purple);
 }
 .video-frame {
   max-width: 680px;

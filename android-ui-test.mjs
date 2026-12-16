@@ -26,16 +26,41 @@ try {
       PluginHeaders: [
         {
           name: "JhocoMusic",
-          methods: ["control", "offline", "importAudio", "saveJamendo"].map(
-            (name) => ({
-              name,
-              rtype: "promise",
-            }),
-          ),
+          methods: [
+            "control",
+            "offline",
+            "importAudio",
+            "saveJamendo",
+            "searchAudio",
+          ].map((name) => ({
+            name,
+            rtype: "promise",
+          })),
         },
       ],
       nativePromise: async (plugin, method, params) => {
         const a = params?.action;
+        if (method === "searchAudio")
+          return {
+            items:
+              params.provider === "sc"
+                ? [
+                    {
+                      id: "sc:12345",
+                      artist: "Cloud artist",
+                      title: "Full recording",
+                      duration: 178,
+                    },
+                  ]
+                : [
+                    {
+                      id: "localYTsong",
+                      artist: "More music",
+                      title: "Another song",
+                      duration: 152,
+                    },
+                  ],
+          };
         if (method === "saveJamendo") {
           localStorage.setItem("phoneDownload", params.id);
           return {};
@@ -64,6 +89,7 @@ try {
         }
         if (a === "load") {
           state.queue = params.songs;
+          window.lastQueue = params.songs;
           state.index = params.index;
           state.generation++;
           state.playing = true;
@@ -148,9 +174,6 @@ try {
       ],
     }),
   );
-  await p.route("https://embed.music.apple.com/**", (r) =>
-    r.fulfill({ contentType: "text/html", body: "Apple Music" }),
-  );
   await p.route("**/api/charts?*", (r) =>
     r.fulfill({
       json: {
@@ -203,48 +226,16 @@ try {
   assert.equal(await first.textContent(), "Next song");
   await p.getByRole("button", { name: "Latest", exact: true }).click();
   assert.equal(await first.textContent(), "Top song");
-  await p.route("https://www.youtube.com/embed/**", (r) =>
-    r.fulfill({ contentType: "text/html", body: "Chart video" }),
-  );
-  await p.evaluate(() => {
-    window.YT = {
-      Player: class {
-        constructor(frame, { events }) {
-          window.blockClip = () => events.onError({ data: 150 });
-        }
-        destroy() {}
-      },
-    };
-  });
   await p.locator(".stream-start").first().click();
-  const chartPlayer = p.locator('iframe[title="YouTube"]');
-  await chartPlayer.waitFor();
-  assert.equal(
-    new URL(await chartPlayer.getAttribute("src")).searchParams.get("playlist"),
-    "chartSong01,chartSong02",
-  );
-  await p.route("**/api/youtube?q=Artist+Top+song&catalog=1", (r) =>
-    r.fulfill({
-      json: {
-        items: [
-          { id: "chartSong01", title: "Top song", artist: "Artist" },
-          { id: "alternate01", title: "Top song", artist: "Artist - Topic" },
-          {
-            id: "alternate02",
-            title: "Top song (Live)",
-            artist: "Artist - Topic",
-          },
-        ],
-      },
-    }),
-  );
-  await p.evaluate(() => window.blockClip());
-  await p.locator('iframe[src*="embed/alternate01"]').waitFor();
-  assert.equal(
-    new URL(await chartPlayer.getAttribute("src")).searchParams.get("playlist"),
-    "alternate01,chartSong02",
-  );
-  await p.getByText("Close video").click();
+  await p.locator(".now").getByText("Top song").waitFor();
+  assert.deepEqual(await p.evaluate(() => window.lastQueue.map((t) => t.id)), [
+    "yt:chartSong01",
+    "yt:chartSong02",
+  ]);
+  assert.equal(await p.locator("iframe, footer a").count(), 0);
+  await p.locator('[title="Next"]').click();
+  await p.locator(".now").getByText("Next song").waitFor();
+  await p.locator('[title="Pause"]').click();
   await p.getByText("Downloadable", { exact: true }).click();
   await p.locator(".streams").waitFor({ state: "detached" });
   assert.equal(
@@ -290,29 +281,29 @@ try {
     "true",
   );
   if (process.env.VITE_API_ORIGIN || process.env.GITHUB_ACTIONS) {
-    await p.route("https://www.youtube.com/embed/**", (route) =>
-      route.fulfill({ contentType: "text/html", body: "Video" }),
-    );
-    assert.equal(
-      await p.locator(".release-results a, .music-results a").count(),
-      0,
-    );
     await p.locator(".lead-release .release-play").click();
-    await p.locator('iframe[src*="youtube.com/embed/abcdefghijk"]').waitFor();
-    await p.getByText("Try a preview instead").click();
-    await p.locator('iframe[src^="https://embed.music.apple.com/"]').waitFor();
-    await p.locator(".play-video").first().click();
-    const playlist = new URL(
-      await p.locator('iframe[title="YouTube"]').getAttribute("src"),
-    ).searchParams.get("playlist");
-    assert.equal(playlist, "abcdefghijk,lmnopqrstuv");
-    await p.locator("iframe").waitFor();
-    assert.equal(await p.locator(".background-track").count(), 0);
-    await p.getByText("Close video").click();
+    await p.locator(".now").getByText(query, { exact: true }).waitFor();
+    assert.deepEqual(
+      await p.evaluate(() => window.lastQueue.map((t) => t.id)),
+      ["yt:abcdefghijk", "yt:lmnopqrstuv"],
+    );
+    assert.equal(await p.locator("iframe, a").count(), 0);
+    assert.equal(await p.getByText(/preview/i).count(), 0);
     await p
-      .locator(".lead-release")
-      .getByText("SHEAN", { exact: true })
-      .waitFor();
+      .locator(".native-results .stream-start")
+      .filter({ hasText: "Full recording" })
+      .click();
+    await p.locator(".now").getByText("Full recording").waitFor();
+    assert.equal(await p.evaluate(() => window.lastQueue[0].id), "sc:12345");
+    assert.equal(await p.locator("iframe, footer a").count(), 0);
+    await p
+      .locator(".native-results .stream-start")
+      .filter({ hasText: "Second video" })
+      .click();
+    assert.equal(
+      await p.evaluate(() => window.lastQueue[0].id),
+      "yt:lmnopqrstuv",
+    );
     await p.locator(".song").getByText(target, { exact: true }).click();
     await p.locator(".now").getByText(target, { exact: true }).waitFor();
     await p.locator('[title="Pause"]').click();

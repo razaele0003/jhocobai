@@ -10,3 +10,6 @@ android
 desktop.png
 phone.png
 small.png
+
+__pycache__/
+dist-apk/
