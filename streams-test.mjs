@@ -162,3 +162,30 @@ assert.deepEqual(
   ]),
   [{ title: "Wa", artist: "Asake - Topic" }],
 );
+
+const latin = {
+  artist: "Bad Bunny",
+  album: "DeB\u00cd TiRAR M\u00e1S FOToS",
+  title: "NUEVAYoL",
+  duration: 184,
+};
+const official = (label, duration) => ({
+  artist: latin.artist,
+  title: "BAD BUNNY - NUEVAYoL (" + label + ") | " + latin.album,
+  duration,
+});
+const choices = [
+  { artist: "Uploader", title: "Bad Bunny - NUEVAYoL (Lyrics)", duration: 184 },
+  official("Video Oficial", 224),
+  official("Visualizer", 186),
+  official("Remix", 184),
+  official("Live", 184),
+];
+assert.deepEqual(playbackVideos(latin, choices), [
+  choices[2],
+  choices[1],
+  choices[0],
+]);
+assert.deepEqual(playbackVideos({ ...latin, album: "Other" }, choices), [
+  choices[0],
+]);

@@ -57,10 +57,15 @@ export function sameAudio(a, b) {
   );
 }
 
-function clipTitle(title) {
+function clipTitle(title, album) {
+  // Only strip a trailing album name if the release metadata confirms it.
+  const split = title.lastIndexOf("|");
+  if (album && split > 0 && clean(title.slice(split + 1)) === clean(album))
+    title = title.slice(0, split);
+
   return title
     .replace(
-      /\s*(?:[\[(|]|[-\u2013\u2014:]\s+)\s*(?:official\s+)?(?:music video|video|audio|lyrics? video|lyrics?|visuali[sz]er|mv|m\/v|official video)(?:\s*(?:4k|hd|remastered))?\s*[\])]?\s*$/i,
+      /\s*(?:[\[(|]|[-\u2013\u2014:]\s+)\s*(?:official\s+)?(?:music video|v[i\u00ed]deo oficial|audio oficial|clipe oficial|clip officiel|v[i\u00ed]deo|audio|lyrics? video|lyrics?|letra|paroles|visuali[sz]er|mv|m\/v)(?:\s*(?:4k|hd|remastered))?\s*[\])]?\s*$/i,
       "",
     )
     .replace(
@@ -91,11 +96,17 @@ function videoScore(video, song) {
   if (!artist || !title) return 0;
   const sameChannel = compact(artist) === compact(channel(video));
   const raw = clean(video.title);
-  const name = clean(clipTitle(video.title));
+  const name = clean(clipTitle(video.title, sameChannel ? song.album : null));
   const namesArtist =
     name === artist + " " + title || name === title + " " + artist;
   if (sameChannel && (name === title || raw === title || namesArtist))
-    return topic(video) ? 3 : 2;
+    return topic(video)
+      ? 3
+      : song.duration &&
+          video.duration &&
+          Math.abs(song.duration - video.duration) <= 3
+        ? 2.5
+        : 2;
   if (
     namesArtist &&
     song.duration > 0 &&
