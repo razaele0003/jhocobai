@@ -140,8 +140,16 @@ try {
     const url = new URL(r.request().url());
     if (url.searchParams.get("suggest"))
       return r.fulfill({ json: ["shean ako ang bagyo", "shean"] });
+    if (url.searchParams.get("page") === "music." + "x".repeat(750))
+      return r.fulfill({
+        json: { items: [
+          { id: "abcdefghijk", artist: "SHEAN", title: "Ako ang bagyo", duration: 274 },
+          { id: "nextTrack01", artist: "Artist", title: "Page two", duration: 196 },
+        ] },
+      });
     return r.fulfill({
       json: {
+        next: "music." + "x".repeat(750),
         items: [
           { id: "abcdefghijk", artist: "SHEAN", title: "Ako ang bagyo", duration: 274 },
           { id: "lmnopqrstuv", artist: "Maroon 5", title: "She Will Be Loved", duration: 258 },
@@ -186,6 +194,11 @@ try {
   await p.locator(".now").getByText("Ako ang bagyo").waitFor();
   assert.equal(await p.evaluate(() => window.lastQueue[0].id), "yt:abcdefghijk");
   assert.equal(await p.locator("iframe, footer a").count(), 0);
+  await p.getByRole("button", { name: "Load more songs" }).click();
+  await p.locator(".native-results .stream-start").filter({ hasText: "Page two" }).click();
+  assert.equal(await p.locator(".native-results .stream-start").count(), 3);
+  assert.equal(await p.evaluate(() => window.lastQueue[0].id), "yt:nextTrack01");
+  assert.equal(await p.getByRole("button", { name: "Load more songs" }).count(), 0);
 
   // Local offline import & playback still works
   await p.locator("nav").getByText("Library").click();

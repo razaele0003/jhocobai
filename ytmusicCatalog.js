@@ -23,9 +23,11 @@ function clientContext(gl = "US") {
   };
 }
 
-async function ytmPost(endpoint, body, timeout = 6500) {
+async function ytmPost(endpoint, body, timeout = 6500, continuation) {
+  const params = new URLSearchParams({ prettyPrint: "false" });
+  if (continuation) params.set("continuation", continuation);
   const r = await fetch(
-    `https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`,
+    `https://music.youtube.com/youtubei/v1/${endpoint}?${params}`,
     {
       method: "POST",
       headers: HEADERS,
@@ -117,6 +119,30 @@ function dedupe(items) {
   return [...seen.values()];
 }
 
+// Song shelves use opaque continuations, distinct from Data API page tokens.
+function nextPage(shelf) {
+  const token = shelf?.continuations?.[0]?.nextContinuationData?.continuation;
+  if (typeof token === "string" && token && token.length <= 3000)
+    return "music." + Buffer.from(token).toString("base64url");
+}
+
+export async function ytmMore(page) {
+  const token = Buffer.from(page.slice(6), "base64url").toString();
+  const data = await ytmPost(
+    "search",
+    { context: clientContext() },
+    6500,
+    token,
+  );
+  const shelf = data.continuationContents?.musicShelfContinuation;
+  if (!shelf) throw Error("Missing song page");
+  const items = dedupe(
+    collectRenderers(shelf.contents).map((r) => parseItem(r)),
+  );
+  const next = nextPage(shelf);
+  return { items, next: next === page ? undefined : next };
+}
+
 export async function ytmSearch(query, gl = "US") {
   const [songsData, allData] = await Promise.allSettled([
     ytmPost("search", {
@@ -143,7 +169,14 @@ export async function ytmSearch(query, gl = "US") {
       : [];
   const items = dedupe([...songs, ...more]);
   if (!items.length) throw Error("No YouTube Music results");
-  return { items };
+  const sections =
+    songsData.value?.contents?.tabbedSearchResultsRenderer?.tabs?.flatMap(
+      (tab) => tab.tabRenderer?.content?.sectionListRenderer?.contents || [],
+    );
+  const shelf = sections?.find(
+    (section) => section.musicShelfRenderer,
+  )?.musicShelfRenderer;
+  return { items, next: nextPage(shelf) };
 }
 
 export async function ytmSuggest(input, gl = "US") {

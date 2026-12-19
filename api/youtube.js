@@ -1,5 +1,5 @@
 import { searchCatalog } from "../youtubeCatalog.js";
-import { ytmRadio, ytmSearch, ytmSuggest } from "../ytmusicCatalog.js";
+import { ytmMore, ytmRadio, ytmSearch, ytmSuggest } from "../ytmusicCatalog.js";
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "https://localhost");
@@ -35,10 +35,11 @@ export default async function handler(req, res) {
     .slice(0, 100);
   const channel = String(req.query.channel || "");
   const page = String(req.query.page || "");
+  const musicPage = !channel && /^music\.[\w-]{2,4000}$/.test(page);
   if (
     (!channel && !q) ||
     (channel && !/^UC[\w-]{22}$/.test(channel)) ||
-    !/^[\w=-]{0,256}$/.test(page)
+    (!musicPage && !/^[\w=-]{0,256}$/.test(page))
   )
     return res.status(400).end();
 
@@ -48,14 +49,15 @@ export default async function handler(req, res) {
       "public, s-maxage=900, stale-while-revalidate=3600",
     );
 
-  // Primary: YouTube Music catalog (official songs + videos, no quota cap).
-  if (!channel && !page) {
+  if (!channel && (!page || musicPage)) {
     try {
-      const primary = await ytmSearch(q);
+      const primary = musicPage ? await ytmMore(page) : await ytmSearch(q);
       cache();
       return res.json(req.query.catalog === "1" ? primary : primary.items);
     } catch {
-      /* Fall back to YouTube Data API v3 below. */
+      // Don't send a Music continuation to a different provider or restart page one.
+      if (musicPage)
+        return res.status(502).json({ error: "Could not load more songs" });
     }
   }
 

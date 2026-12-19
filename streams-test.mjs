@@ -106,6 +106,68 @@ try {
     [channel, null],
     [channel, "page2"],
   ]);
+  // A primary search should expose the filtered song shelf, not a token
+  // from the mixed results. Exercise a token longer than Data API tokens.
+  delete process.env.YOUTUBE_API_KEY;
+  const cursor = "x".repeat(560) + "%3D";
+  const shelf = (id, token) => ({
+    contents: [
+      {
+        musicResponsiveListItemRenderer: {
+          playlistItemData: { videoId: id },
+          flexColumns: [
+            {
+              musicResponsiveListItemFlexColumnRenderer: {
+                text: { runs: [{ text: "Song" }] },
+              },
+            },
+          ],
+        },
+      },
+    ],
+    continuations: [{ nextContinuationData: { continuation: token } }],
+  });
+  global.fetch = async (url, options) => {
+    const token = new URL(url).searchParams.get("continuation");
+    if (token) {
+      assert.equal(token, cursor);
+      return Response.json({
+        continuationContents: { musicShelfContinuation: shelf(two.id, cursor) },
+      });
+    }
+    const musicShelfRenderer = shelf(
+      one.id,
+      JSON.parse(options.body).params ? cursor : "other",
+    );
+    const sectionListRenderer = { contents: [{ musicShelfRenderer }] };
+    return Response.json({
+      contents: {
+        tabbedSearchResultsRenderer: {
+          tabs: [{ tabRenderer: { content: { sectionListRenderer } } }],
+        },
+      },
+    });
+  };
+  const query = { q: "Band", catalog: "1" };
+  const first = await request(youtube, query);
+  assert.match(first.next, /^music\./);
+  const second = await request(youtube, { ...query, page: first.next });
+  assert.equal(second.items[0].id, two.id);
+  assert.equal(second.next, undefined);
+  assert.ok(Array.isArray(await request(youtube, { q: "Band" })));
+  assert.equal(
+    await request(youtube, { ...query, page: "music." + "x".repeat(4001) }),
+    400,
+  );
+  assert.equal(
+    await request(youtube, { ...query, channel, page: first.next }),
+    400,
+  );
+  global.fetch = async () => {
+    throw Error("temporary outage");
+  };
+  await request(youtube, { ...query, page: first.next });
+  assert.equal(res.code, 502);
   for (const suffix of [
     " | Official Lyric Video",
     " [Official Music Video]",
