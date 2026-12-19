@@ -44,6 +44,7 @@ export default function WebSearch({
   artistSongs,
   play,
   favorite,
+  downloadButton,
   loadMore,
   retry,
   tab,
@@ -61,6 +62,7 @@ export default function WebSearch({
         searchList
         items={tracks}
         play={play}
+        downloadButton={downloadButton}
         favorite={favorite}
         {...props}
       />
@@ -99,7 +101,7 @@ export default function WebSearch({
       </div>
       {tab !== "Audio" && (
         <p className="source-note">
-          These results play in the embedded YouTube player.
+          Play here or save MP3s you have permission to download.
         </p>
       )}
       {tab === "YouTube Music" &&

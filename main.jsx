@@ -47,9 +47,13 @@ import {
   matchesLibrary,
   playbackVideos,
 } from "./recordings.js";
+import {fetchDownload, listOffline, readOffline, deleteOffline, saveOffline} from "./webOffline.js";
 import { catalog, downloadUrl, streamRoutes } from "./catalog.js";
 
 const android = Capacitor.getPlatform() === "android";
+if (!android && import.meta.env.PROD && "serviceWorker" in navigator)
+  navigator.serviceWorker.register("/sw.js").catch(()=>{});
+
 
 const GENRES = [
   "All",
@@ -76,7 +80,7 @@ function saved(key, initial) {
   });
   useEffect(() => {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      if (android || key !== "downloads") localStorage.setItem(key, JSON.stringify(value, (k,v)=>k==="image" && v?.startsWith?.("data:") ? undefined : v));
     } catch {}
   }, [key, value]);
   return [value, set];
@@ -99,6 +103,7 @@ function videoId(q) {
 
 function providerLabel(t) {
   if (!t) return "YouTube Music";
+  if (t.id?.startsWith("offline:")) return "Offline MP3";
   if (t.id?.startsWith("local:")) return "On device";
   if (t.id?.startsWith("yt:")) return "YouTube Music";
   if (t.id?.startsWith("openverse:")) return "Openverse";
@@ -171,7 +176,15 @@ function App() {
   const panelOpen = !android && current && !video && panel;
   const upNext = queue.slice(index+1).concat(queue.slice(0,index)).slice(0,4);
   const home = page === "Home";
-  const offlineMode = android && !connected;
+  const offlineMode = !connected;
+  const objectUrl = useRef(null);
+  const audioRequest = useRef(0);
+  const [saving,setSaving] = useState(null);
+  useEffect(()=>{
+    if (android) return;
+    listOffline().then(setDownloads).catch(()=>fail("Browser storage unavailable."));
+    return ()=>{if(objectUrl.current) URL.revokeObjectURL(objectUrl.current)};
+  },[]);
   const offlineHome = offlineMode && home;
   const offline = (t) => downloads.some((d) => d.id === t.id);
 
@@ -247,7 +260,8 @@ function App() {
       );
       setConversion("Saving MP3...");
       const name = file.name.replace(/\.[^.]+$/, "") || "Converted track";
-      const song = await saveMp3(blob, name, android ? music : null);
+      const song = android ? await saveMp3(blob, name, music)
+        : await saveOffline({id:"offline:"+crypto.randomUUID(), title:name,artist:"On device"},blob);
       if (song)
         setDownloads((old) => [song, ...old.filter((t) => t.id !== song.id)]);
       setConversion(
@@ -355,12 +369,56 @@ function App() {
     }
   }
 
+  async function saveWeb(track,fromVideo){
+    if(saving)return;
+    const id=fromVideo?"offline:"+track.id:track.id;
+    setSaving({id,label:"Downloading"});
+    fail("");
+    try{
+      const savedTrack=await fetchDownload(track,fromVideo,p=>setSaving({id,label:"Converting "+p+"%"}));
+      setDownloads(old=>[savedTrack,...old.filter(t=>t.id!==id)]);
+      setNotice(savedTrack.title+" saved in Downloads.");
+      navigator.storage?.persist?.().catch(()=>{});
+    }catch(e){
+      fail(e.name==="QuotaExceededError"?"Storage full. Remove a download first.":e instanceof RangeError?"Choose a video up to 20 minutes and 32 MB.":"Could not save this source. You can convert your own file in Downloads.");
+    }finally{setSaving(null)}
+  }
+
+  function downloadButton(t,fromVideo=false){
+    if(android)return null;
+    const id=fromVideo?"offline:"+t.id:t.id;
+    if(downloads.some(d=>d.id===id))return <button className="saved-mark" title="Show in Downloads" onClick={()=>navigate("Downloads")}><CircleCheck/></button>;
+    const label=fromVideo?"Download MP3":"Download";
+    return <button className="track-download" title={label+" in Jhocobai"} aria-label={label+" - "+t.title}
+      disabled={!!saving||offlineMode} onClick={()=>saveWeb(t,fromVideo)}>
+      {saving?.id===id?<LoaderCircle className="spin"/>:<Download/>}
+    </button>;
+  }
+
   async function removeLocal(t) {
-    if (!confirm("Remove this offline copy?")) return;
+    if (android && !confirm("Remove this offline copy?")) return;
     setPending((old) => [...old, t.id]);
     fail("");
     try {
-      await music.offline({ action: "remove", song: t, id: t.id });
+      if (!android) {
+        await deleteOffline(t.id);
+        setDownloads(old=>old.filter(d=>d.id!==t.id));
+        setNotice("Removed from Downloads.");
+        if(!t.id.startsWith("offline:"))return;
+        if(current?.id===t.id){
+          audioRequest.current++;
+          audio.current.pause();
+          audio.current.removeAttribute("src");
+          audio.current.load();
+          setQueue([]);
+          select(0);
+          seek(0);
+        }else if(current){
+          const remaining=queue.filter(d=>d.id!==t.id);
+          setQueue(remaining);
+          select(remaining.indexOf(current));
+        }
+      } else await music.offline({ action: "remove", song: t, id: t.id });
       const without = (items) => items.filter((item) => item.id !== t.id);
       like(without);
       log(without);
@@ -437,6 +495,7 @@ function App() {
         0,
         audioQueue(cleanId, source, session, [...downloads, ...tracks], musicVideos),
       );
+    audioRequest.current++;
     if (!session?.recovering) failedEmbeds.current.clear();
     if (window.innerWidth < 1120) setPanel(false);
     setVideoPlayback({});
@@ -579,6 +638,21 @@ function App() {
       });
     }
     const a = audio.current;
+    const ticket=++audioRequest.current;
+    a.onerror=null;
+    if(objectUrl.current){URL.revokeObjectURL(objectUrl.current);objectUrl.current=null}
+    if(offline(selected)||selected.id.startsWith("offline:")){
+      a.pause();
+      readOffline(selected.id).then(blob=>{
+        if(ticket!==audioRequest.current)return;
+        if(!blob)throw Error("Missing audio");
+        objectUrl.current=URL.createObjectURL(blob);
+        a.src=objectUrl.current;
+        a.onerror=()=>fail("This saved file cannot be played.");
+        resume();
+      }).catch(()=>{if(ticket===audioRequest.current)fail("Download missing. Save the track again.")});
+      return;
+    }
     const routes = streamRoutes(selected);
     const first = routes.shift();
     a.onerror = () => {
@@ -784,7 +858,7 @@ function App() {
         <section>
           {nav("Favorites", Star)}
           {nav("Recent", Clock3)}
-          {android && nav("Downloads", Download)}
+          {nav("Downloads", Download)}
           <hr />
           <button onClick={() => create()}>
             <Plus />
@@ -832,7 +906,7 @@ function App() {
           )}
           <img src="/jhoco.svg" alt="Jhoco in rainbow sunglasses" />
         </header>
-        {android && (home || page === "Search") && (
+        {(android || downloads.length>0) && (home || page === "Search") && (
           <button className="saved-link" onClick={() => navigate("Downloads")}>
             <Download />
             Downloads ({downloads.length})
@@ -863,6 +937,7 @@ function App() {
               <X />
               Close player
             </button>
+            {activeClip && downloadButton(activeClip,true)}
             <VideoPlayer
               key={video}
               video={video}
@@ -960,6 +1035,7 @@ function App() {
             regions={feed.regions}
             latest={latestUploads}
             onLatest={setLatestUploads}
+            downloadButton={downloadButton}
             items={chart}
             region={region}
             onRegion={setRegion}
@@ -981,7 +1057,7 @@ function App() {
           <div className="library">
             {nav("Favorites", Star)}
             {nav("Recent", Clock3)}
-            {android && nav("Downloads", Download)}
+            {nav("Downloads", Download)}
             {converter}
             <button onClick={() => create()}>
               <Plus />
@@ -994,6 +1070,7 @@ function App() {
             {!android && page === "Search" && term && !offlineMode && (
               <WebSearch
                 key={term + ":" + region}
+                downloadButton={downloadButton}
                 tab={searchTab}
                 choose={setSearchTab}
                 query={term}
@@ -1052,6 +1129,7 @@ function App() {
                     items={shownVideos}
                     play={openVideo}
                     favorite={favorite}
+                    downloadButton={downloadButton}
                     audioOnly={android}
                     more={
                       !favoritePage && searchFeed.next ? () => loadMore(false) : null
@@ -1073,6 +1151,12 @@ function App() {
                 Delete playlist
               </button>
             )}
+            {!android && page==="Downloads" && <section className="offline-panel">
+              <strong>{downloads.length} saved in this browser</strong>
+              <p>Available offline on this device. Clearing site data removes your downloads.</p>
+              {converter}
+              <div role="status">{notice}</div>
+            </section>}
             {android && page === "Downloads" && (
               <section className="offline-panel">
                 <strong>{downloads.length} saved on this phone</strong>
@@ -1100,7 +1184,7 @@ function App() {
                     : "Nothing here yet. Explore Music charts on Home or search any song."}
                 </p>
               )}
-            {!android && page === "Search" && term && searchTab === "Audio" && (
+            {!android && !offlineMode && page === "Search" && term && searchTab === "Audio" && (
               <div className="audio-status">
                 <p role="status">{status || ("Audio only - " + rows.length + (rows.length === 1 ? " track" : " tracks"))}</p>
                 {!rows.length && !status.startsWith("Loading") && (
@@ -1108,7 +1192,7 @@ function App() {
                 )}
               </div>
             )}
-            {(android || page !== "Search" || !term || searchTab === "Audio") && rows.map((t, i) => (
+            {(android || offlineMode || page !== "Search" || !term || searchTab === "Audio") && rows.map((t, i) => (
               <div className="row" key={t.id}>
                 <button className="song" onClick={() => start(i)}>
                   <em>{i + 1}</em>
@@ -1122,20 +1206,8 @@ function App() {
                     </span>
                   </div>
                 </button>
-                {!android && downloadUrl(t) && (
-                  <a
-                    className="track-download"
-                    href={downloadUrl(t)}
-                    download
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title="Download song"
-                    aria-label={"Download " + t.title}
-                  >
-                    <Download />
-                  </a>
-                )}
-                {android && offline(t) && (
+                {!android && page!=="Downloads" && (offline(t)||downloadUrl(t)) && downloadButton(t)}
+                {(android || page==="Downloads") && offline(t) && (
                   <button
                     type="button"
                     title="Remove download"
@@ -1444,6 +1516,7 @@ function App() {
         />
       )}
       <BrazilDance />
+      {saving && <div className="toast" role="status"><LoaderCircle className="spin"/>{saving.label}</div>}
       {error && (
         <button className="toast" onClick={() => fail("")}>
           {error}

@@ -3,7 +3,7 @@
   "version": "1.15.0",
   "description": "",
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && node build-offline.mjs",
     "dev": "vite"
   },
   "keywords": [],

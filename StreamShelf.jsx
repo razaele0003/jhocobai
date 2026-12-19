@@ -26,6 +26,7 @@ export default function StreamShelf({
   busy,
   error,
   favorite,
+  downloadButton,
 }) {
   const [limit, setLimit] = useState(searchList ? 30 : 6);
   const expanded = limit > 6;
@@ -123,6 +124,7 @@ export default function StreamShelf({
                 )}
                 <Play fill="currentColor" aria-hidden="true" />
               </button>
+              {downloadButton?.(t,true)}
               {favorite(t, true)}
             </div>
           ))}

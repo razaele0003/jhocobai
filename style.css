@@ -1577,3 +1577,8 @@ header {
   .audio-status + .row .song strong {font-size:15px}
   .audio-status + .row {padding-inline:0}
 }
+.toast {z-index:15;max-width:80vw;display:flex;gap:10px;align-items:center;padding:12px 18px;border-radius:12px}
+.saved-mark {color:var(--purple)}
+.stream-start {min-width:0}
+.stream-track .track-download,.stream-track .saved-mark {flex:none;padding:8px}
+.video>.track-download,.video>.saved-mark {position:absolute;right:10px;top:0}
