@@ -26,7 +26,7 @@ final class Artwork {
     static void request(Context ctx, JSONObject track, boolean priority, Result result) {
         Context app = ctx.getApplicationContext();
         String id = track.optString("id");
-        String key = id + "|" + track.optString("image","");
+        String key = id + "|" + track.optString("image","") + "|" + track.optString("modified","");
         synchronized (waiting) {
             List<Result> current = waiting.get(key);
             if (current != null) { current.add(result); return; }
@@ -62,15 +62,16 @@ final class Artwork {
         String id=track.getString("id");
         String url=track.optString("image","");
         String cid=url.contains("/content/") ? Uri.parse(url).getPath() : url;
-        String suffix=UUID.nameUUIDFromBytes((id+"|"+cid).getBytes("UTF-8")).toString();
+        String suffix=UUID.nameUUIDFromBytes((id+"|"+cid+track.optString("modified","")).getBytes("UTF-8")).toString();
         // Use a different WebView URI when the same upload gets new artwork.
         File legacy=saved(ctx,id);
         File pinned=new File(legacy.getPath()+"."+suffix+".jpg");
         if(pinned.isFile()) return pinned;
-        if(id.startsWith("local:")) {
+        if(id.startsWith("local:") || id.startsWith("device:")) {
             android.media.MediaMetadataRetriever media=new android.media.MediaMetadataRetriever();
             try {
-                media.setDataSource(OfflineStore.file(ctx,id).getAbsolutePath());
+                if (id.startsWith("device:")) media.setDataSource(ctx, DeviceMusic.uri(id));
+                else media.setDataSource(OfflineStore.file(ctx,id).getAbsolutePath());
                 byte[] data=media.getEmbeddedPicture();
                 if(data==null || data.length>MAX_BYTES) return null;
                 byte[] jpeg=thumbnail(data);

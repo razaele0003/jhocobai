@@ -28,13 +28,17 @@ try {
       PluginHeaders: [
         {
           name: "JhocoMusic",
-          methods: ["control", "offline", "importAudio", "searchAudio"].map(
+          methods: ["control", "offline", "importAudio", "searchAudio","deviceMusic"].map(
             (name) => ({ name, rtype: "promise" }),
           ),
         },
       ],
       nativePromise: async (plugin, method, params) => {
         const a = params?.action;
+        if(method === "deviceMusic"){
+          window.audioAccess ??= params.request;
+          return {granted:true,songs:[{id:"device:42",title:"WAV track",artist:"Local",duration:20},{id:"device:76",title:"FLAC track",artist:"Local",duration:100}]};
+        }
         if (method === "searchAudio") {
           return {
             items: [
@@ -208,6 +212,14 @@ try {
   await p.locator(".song").getByText("My file").click();
   await p.locator(".now").getByText("My file").waitFor();
 
+  assert.equal(await p.evaluate(()=>window.audioAccess),true);
+  await p.context().setOffline(true);
+  await p.locator("nav").getByText("Library").click();
+  await p.locator(".library").getByText("On device",{exact:true}).click();
+  await p.getByLabel("Filter phone music").fill("wav");
+  await p.locator(".song").getByText("WAV track").click();
+  assert.equal(await p.evaluate(()=>window.lastQueue[0].id),"device:42");
+  assert.equal(await p.getByTitle("Remove download").count(),0);
   console.log("Simulated Android UI passed charts, search, native background queue, and local imports");
 } finally {
   await browser.close();

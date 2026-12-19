@@ -49,7 +49,7 @@ async function resolveCover(track) {
 
 function sourceKey(t) {
   // The same content ID may be served from a different host on each request.
-  return t.id + "|" + (t.image?.split("/content/").pop() || "");
+  return t.id + "|" + (t.modified || "") + "|" + (t.image?.split("/content/").pop() || "");
 }
 function fetchCover(t, key) {
   if (pending.has(key)) return pending.get(key);

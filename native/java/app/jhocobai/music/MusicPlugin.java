@@ -22,11 +22,46 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import org.json.JSONArray;
 
-@CapacitorPlugin(name="JhocoMusic")
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+@CapacitorPlugin(name="JhocoMusic", permissions={
+    @Permission(alias="audio", strings={"android.permission.READ_MEDIA_AUDIO"}),
+    @Permission(alias="legacyAudio", strings={"android.permission.READ_EXTERNAL_STORAGE"})
+})
 public class MusicPlugin extends Plugin {
     private final Handler main = new Handler(Looper.getMainLooper());
     private static final ExecutorService files = Executors.newSingleThreadExecutor();
     private ListenableFuture<MediaController> controller;
+
+    private String audioPermission() {
+        return Build.VERSION.SDK_INT >= 33 ? "audio" : "legacyAudio";
+    }
+
+    @PluginMethod public void deviceMusic(PluginCall call) {
+        String alias = audioPermission();
+        if (getPermissionState(alias) != PermissionState.GRANTED && call.getBoolean("request",false)) {
+            requestPermissionForAlias(alias, call, "audioPermissionResult");
+        } else audioPermissionResult(call);
+    }
+
+    @PermissionCallback private void audioPermissionResult(PluginCall call) {
+        if (getPermissionState(audioPermission()) != PermissionState.GRANTED) {
+            JSObject result = new JSObject();
+            result.put("granted",false);
+            call.resolve(result);
+            return;
+        }
+        Context app = getContext().getApplicationContext();
+        files.execute(()->{
+            try {
+                JSObject result = new JSObject();
+                result.put("songs", DeviceMusic.scan(app));
+                result.put("granted",true);
+                call.resolve(result);
+            } catch(Exception failure) { call.reject("Cannot read music library"); }
+        });
+    }
 
     @Override public void load() {
         main.post(this::connect);

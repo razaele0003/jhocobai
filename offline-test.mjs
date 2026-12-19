@@ -83,6 +83,16 @@ try {
   await page.locator(".library").getByText("Downloads").click();
   await page.getByTitle("Remove download").click();
   await page.getByText("0 saved in this browser").waitFor();
+  const files=["wav","mp3"].map(ext=>({
+    name:"Local music."+ext, mimeType:ext==="mp3"?"audio/mpeg":"audio/wav",
+    buffer:execFileSync("ffmpeg",["-loglevel","error","-f","lavfi","-i","sine=frequency=330:duration=3","-f",ext,"pipe:1"])
+  }));
+  await page.getByLabel("Choose music files").setInputFiles(files);
+  await page.getByText("2 saved in this browser").waitFor();
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.locator(".song").first().click();
+  await page.waitForFunction(()=>document.querySelector("audio").currentTime>0.2);
+  assert.equal(await page.locator(".song").count(),2);
   console.log(
     "Passed: failed download, MP3 conversion, no popup, offline reload, playback and removal",
   );

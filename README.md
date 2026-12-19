@@ -28,6 +28,14 @@ The Android player builds a queue of up to 50 songs from a search selection. It 
 
 Design references include [SimpMusic](https://github.com/maxrave-dev/SimpMusic) for parallel searches, [Nuclear](https://github.com/nukeop/nuclear) for alternate sources, [Metrolist](https://github.com/MetrolistGroup/Metrolist) for playback recovery, and [Limusic](https://github.com/SimoHypers/limusic) for queue management.
 
+## Music on this device
+
+Android asks for music access on first launch. Open **Library > On device** to filter or refresh tracks indexed by Android. Local playback reads the original file through MediaStore. No copy or upload is required. Use **Downloads > Import from phone** to copy individual files outside the indexed library. Protected files and unsupported codecs may be unplayable.
+
+On the web, choose **Add music from this device** to select audio files or a supported folder. Copies are saved to IndexedDB for this browser. Open the website online first to cache the player. Clearing site data removes saved copies. Conversion from a public video requires a reachable audio source and permission to download. A provider may reject the hosted request. Imported files work independently.
+
+Run `node offline-test.mjs` after the web build to check offline startup and audio playback. The Android instrumented test `app.jhocobai.music.DeviceMusicTest` creates a temporary WAV, locates it through MediaStore, plays it muted and removes the fixture on Android 10 or newer.
+
 ## Copyright & takedown notice
 
 Jhocobai is an **open-source, non-commercial personal project** hosted publicly on GitHub.

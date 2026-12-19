@@ -1582,3 +1582,4 @@ header {
 .stream-start {min-width:0}
 .stream-track .track-download,.stream-track .saved-mark {flex:none;padding:8px}
 .video>.track-download,.video>.saved-mark {position:absolute;right:10px;top:0}
+.library-filter {margin:12px 0 0;width:100%;padding:12px 16px;background:#100f16;border-radius:20px}

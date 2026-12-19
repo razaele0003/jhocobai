@@ -1,6 +1,7 @@
 ﻿import sharp from "sharp";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 cpSync("native", "android/app/src/main", { recursive: true });
+cpSync("native-test", "android/app/src/androidTest/java/app/jhocobai/music", { recursive: true });
 const gradle = "android/app/build.gradle";
 const manifest = "android/app/src/main/AndroidManifest.xml";
 const existing = readFileSync(manifest, "utf8");
@@ -129,3 +130,10 @@ if (!installed.includes("android.permission.ACCESS_WIFI_STATE"))
       '<uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>\n</manifest>',
     ),
   );
+
+const audioManifest = readFileSync(manifest,"utf8");
+if(!audioManifest.includes("android.permission.READ_MEDIA_AUDIO"))
+  writeFileSync(manifest,audioManifest.replace("</manifest>",`
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+</manifest>`));

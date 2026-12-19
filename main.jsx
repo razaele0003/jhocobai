@@ -104,6 +104,7 @@ function videoId(q) {
 function providerLabel(t) {
   if (!t) return "YouTube Music";
   if (t.id?.startsWith("offline:")) return "Offline MP3";
+  if (t.id?.startsWith("device:")) return "Phone library";
   if (t.id?.startsWith("local:")) return "On device";
   if (t.id?.startsWith("yt:")) return "YouTube Music";
   if (t.id?.startsWith("openverse:")) return "Openverse";
@@ -186,7 +187,59 @@ function App() {
     return ()=>{if(objectUrl.current) URL.revokeObjectURL(objectUrl.current)};
   },[]);
   const offlineHome = offlineMode && home;
-  const offline = (t) => downloads.some((d) => d.id === t.id);
+  const [deviceSongs,setDeviceSongs]=useState([]);
+  const [deviceStatus,setDeviceStatus]=useState("");
+  const [libraryFilter,setLibraryFilter]=useState("");
+  const [libraryLimit,setLibraryLimit]=useState(100);
+  const filePicker=useRef(null), folderPicker=useRef(null);
+  const scanId=useRef(0);
+  async function scanPhone(request=false){
+    const ticket=++scanId.current;
+    setDeviceStatus("Reading phone music...");
+    try{
+      const result=await music.deviceMusic({request});
+      if(ticket!==scanId.current)return;
+      setDeviceSongs(result.granted?result.songs:[]);
+      setDeviceStatus(result.granted?"":"Allow Music and audio in Android permissions to see songs on this phone.");
+    }catch{
+      if(ticket===scanId.current)setDeviceStatus("Could not read phone music. Check Android permissions.");
+    }
+  }
+  useEffect(()=>{
+    if(!android)return;
+    const first=localStorage.getItem("asked-audio")!=="yes";
+    if(first)localStorage.setItem("asked-audio","yes");
+    scanPhone(first);
+    const rescan=()=>{if(!document.hidden)scanPhone()};
+    document.addEventListener("visibilitychange",rescan);
+    return ()=>document.removeEventListener("visibilitychange",rescan);
+  },[]);
+  async function importBrowserFiles(event){
+    const files=Array.from(event.target.files).filter(f=>f.type.startsWith("audio/")||/\.(mp3|wav|flac|ogg|opus|aac|m4a|aiff|weba)$/i.test(f.name));
+    event.target.value="";
+    if(importing)return;
+    setImporting(true);
+    let count=0;
+    try{
+      for(const [index,file] of files.entries()){
+        setNotice("Saving "+(index+1)+" of "+files.length);
+        try{
+          const name=file.webkitRelativePath||file.name;
+          const id="offline:file:"+name+":"+file.size+":"+file.lastModified;
+          const item=await saveOffline({id,title:file.name.replace(/\.[^.]+$/,""),artist:"On this device"},file);
+          setDownloads(old=>[item,...old.filter(t=>t.id!==item.id)]);
+          count++;
+        }catch(e){if(e.name==="QuotaExceededError")break}
+      }
+    }finally{
+      setImporting(false);
+      setNotice(files.length?count+" saved, "+(files.length-count)+" skipped.":"No audio files selected.");
+    }
+  }
+  const available=useMemo(()=>[...downloads,...deviceSongs],[downloads,deviceSongs]);
+  const offlineIds=useMemo(()=>new Set(available.map(t=>t.id)),[available]);
+  const offline=t=>offlineIds.has(t.id);
+  const localRows=useMemo(()=>libraryFilter.trim()?deviceSongs.filter(t=>matchesLibrary(t,libraryFilter)):deviceSongs,[deviceSongs,libraryFilter]);
 
   // Classic v1.0.0 Audius v1 + Openverse v1 direct-audio catalog on Home and Search.
   useEffect(() => {
@@ -468,9 +521,9 @@ function App() {
   const savedMatches = useMemo(
     () =>
       page === "Search" && term
-        ? downloads.filter((t) => matchesLibrary(t, term))
+        ? available.filter((t) => matchesLibrary(t, term))
         : [],
-    [page, term, downloads],
+    [page, term, available],
   );
 
   const favoritePage = page === "Favorites";
@@ -617,6 +670,10 @@ function App() {
       // A mixed history or playlist must not switch an audio session to an embed.
       songs = songs.filter(t => !t.id.startsWith("yt:"));
       i = songs.indexOf(selected);
+    }
+    if (android && selected.id.startsWith("device:") && songs.length>200) {
+      songs=songs.slice(i).concat(songs.slice(0,i)).slice(0,200);
+      i=0;
     }
     if (offlineMode) {
       songs = songs.filter(offline);
@@ -801,7 +858,7 @@ function App() {
   }
 
   const allRows = offlineHome
-    ? downloads
+    ? available
     : (list?.songs ??
       {
         Favorites: likes,
@@ -809,13 +866,14 @@ function App() {
         Search: [...savedMatches, ...tracks],
         Queue: queue,
         Downloads: downloads,
+        "On device": localRows,
       }[page] ??
       tracks);
   const rows = offlineMode
     ? page === "Search"
       ? term
         ? savedMatches
-        : downloads
+        : available
       : allRows.filter(offline)
     : allRows;
 
@@ -859,6 +917,7 @@ function App() {
           {nav("Favorites", Star)}
           {nav("Recent", Clock3)}
           {nav("Downloads", Download)}
+          {android && nav("On device", FileMusic)}
           <hr />
           <button onClick={() => create()}>
             <Plus />
@@ -906,6 +965,14 @@ function App() {
           )}
           <img src="/jhoco.svg" alt="Jhoco in rainbow sunglasses" />
         </header>
+        {android && (home || page==="Search") && (
+          <button className="saved-link" onClick={()=>navigate("On device")}>
+            <FileMusic/> On device ({deviceSongs.length})
+          </button>
+        )}
+        {!android && home && (
+          <button className="saved-link" onClick={()=>navigate("Downloads")}><FileMusic/> Add music from this device</button>
+        )}
         {(android || downloads.length>0) && (home || page === "Search") && (
           <button className="saved-link" onClick={() => navigate("Downloads")}>
             <Download />
@@ -975,12 +1042,12 @@ function App() {
                 className="primary"
                 disabled={
                   offlineHome
-                    ? !downloads.length
+                    ? !available.length
                     : !tracks.length && (!android || !chart?.length)
                 }
                 onClick={() =>
                   offlineHome
-                    ? start(0, downloads)
+                    ? start(0, available)
                     : tracks.length
                       ? start(0, tracks)
                       : android && chart?.length && openVideo(chart[0].id, null, chart)
@@ -1058,6 +1125,7 @@ function App() {
             {nav("Favorites", Star)}
             {nav("Recent", Clock3)}
             {nav("Downloads", Download)}
+          {android && nav("On device", FileMusic)}
             {converter}
             <button onClick={() => create()}>
               <Plus />
@@ -1151,9 +1219,19 @@ function App() {
                 Delete playlist
               </button>
             )}
+            {android && page==="On device" && <section className="offline-panel">
+              <strong>{deviceSongs.length} tracks on this phone</strong>
+              <p role="status">{deviceStatus || "Play your audio files directly, even without internet."}</p>
+              <button onClick={()=>scanPhone(true)}><FileMusic/> {deviceStatus?"Allow music access":"Refresh music"}</button>
+              <input className="library-filter" type="search" aria-label="Filter phone music" placeholder="Search your phone" value={libraryFilter} onChange={e=>{setLibraryFilter(e.target.value);setLibraryLimit(100)}}/>
+            </section>}
             {!android && page==="Downloads" && <section className="offline-panel">
               <strong>{downloads.length} saved in this browser</strong>
-              <p>Available offline on this device. Clearing site data removes your downloads.</p>
+              <p>Choose music files or a folder to keep in this browser. Clearing site data removes your downloads.</p>
+              <input hidden multiple type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.opus,.ogg,.aac" ref={filePicker} aria-label="Choose music files" onChange={importBrowserFiles}/>
+              <input hidden multiple type="file" webkitdirectory="" ref={folderPicker} aria-label="Choose music folder" onChange={importBrowserFiles}/>
+              <button disabled={importing} onClick={()=>filePicker.current.click()}><Plus/>Add music files</button>
+              <button disabled={importing} onClick={()=>folderPicker.current.click()}><FileMusic/>Add music folder</button>
               {converter}
               <div role="status">{notice}</div>
             </section>}
@@ -1174,7 +1252,7 @@ function App() {
               </section>
             )}
             {!home &&
-              page !== "Downloads" &&
+              page !== "Downloads" && page !== "On device" &&
               !rows.length &&
               !(page === "Search" && !offlineMode) &&
               !(favoritePage && favoriteVideos.length > 0) && (
@@ -1192,7 +1270,7 @@ function App() {
                 )}
               </div>
             )}
-            {(android || offlineMode || page !== "Search" || !term || searchTab === "Audio") && rows.map((t, i) => (
+            {(android || offlineMode || page !== "Search" || !term || searchTab === "Audio") && rows.slice(0, page==="On device"||offlineHome?libraryLimit:rows.length).map((t, i) => (
               <div className="row" key={t.id}>
                 <button className="song" onClick={() => start(i)}>
                   <em>{i + 1}</em>
@@ -1207,7 +1285,7 @@ function App() {
                   </div>
                 </button>
                 {!android && page!=="Downloads" && (offline(t)||downloadUrl(t)) && downloadButton(t)}
-                {(android || page==="Downloads") && offline(t) && (
+                {(android || page==="Downloads") && !t.id.startsWith("device:") && offline(t) && (
                   <button
                     type="button"
                     title="Remove download"
@@ -1245,6 +1323,8 @@ function App() {
                 <span>{t.duration ? time(t.duration) : ""}</span>
               </div>
             ))}
+            {(page==="On device" || offlineHome) && rows.length>libraryLimit &&
+              <button className="more-streams" onClick={()=>setLibraryLimit(n=>n+100)}>Show more songs</button>}
           </>
         )}
       </main>

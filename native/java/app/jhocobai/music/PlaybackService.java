@@ -93,6 +93,12 @@ public class PlaybackService extends MediaSessionService {
             @Override public void onPlayerError(PlaybackException failure) {
                 int i = player.getCurrentMediaItemIndex();
                 JSONObject song = queue.optJSONObject(i);
+                if (song != null && song.optString("id").startsWith("device:")) {
+                    player.pause();
+                    error = "Cannot open this file. Check music access or refresh your library.";
+                    refresh();
+                    return;
+                }
                 if (song != null && song.optString("id").matches("(yt|sc):.+")) {
                     resolver.expire(song.optString("id"));
                     // Reopen an expired stream once at the current position. Media3
@@ -199,7 +205,8 @@ public class PlaybackService extends MediaSessionService {
         String id = song.getString("id");
         File local = OfflineStore.file(this,id);
         Uri uri;
-        if (id.startsWith("jamendo:")) {
+        if (id.startsWith("device:")) uri = DeviceMusic.uri(id);
+        else if (id.startsWith("jamendo:")) {
             uri = Uri.parse(song.getString("stream"));
             if (!"https".equals(uri.getScheme()) || uri.getHost() == null ||
                 !uri.getHost().endsWith(".jamendo.com") || !id.substring(8).equals(uri.getQueryParameter("trackid")))
