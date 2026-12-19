@@ -95,17 +95,19 @@ public class PlaybackService extends MediaSessionService {
                 JSONObject song = queue.optJSONObject(i);
                 if (song != null && song.optString("id").matches("(yt|sc):.+")) {
                     resolver.expire(song.optString("id"));
+                    // Reopen an expired stream once at the current position. Media3
+                    // retains playWhenReady, including a pause from the lock screen.
+                    if (!retried && failure.errorCode >= 2000 && failure.errorCode < 3000) {
+                        retried = true;
+                        player.prepare();
+                        return;
+                    }
                     JSONArray backups = song.optJSONArray("alternates");
                     if (!switched && backups != null) {
                         secondSource=backups.optJSONObject(1);
                         if (recover(backups.optJSONObject(0))) return;
                     }
-                    if (secondSource != null) {
-                        JSONObject remaining=secondSource;
-                        secondSource=null;
-                        switched=false;
-                        if (recover(remaining)) return;
-                    }
+                    if (tryRemaining()) return;
                     player.pause();
                     error = "Audio unavailable for this recording. Try another version.";
                     refresh();
@@ -122,6 +124,7 @@ public class PlaybackService extends MediaSessionService {
                         return;
                     } catch (Exception ignored) {}
                 }
+                if (tryRemaining()) return;
                 if(!switched && song!=null && !OfflineStore.file(PlaybackService.this,song.optString("id")).isFile()) {
                     JSONArray backups=song.optJSONArray("alternates");
                     if(backups!=null && recover(backups.optJSONObject(0)))return;
@@ -136,10 +139,19 @@ public class PlaybackService extends MediaSessionService {
         refresh();
     }
 
+    private boolean tryRemaining() {
+        if (secondSource == null) return false;
+        JSONObject remaining = secondSource;
+        secondSource = null;
+        switched = false;
+        return recover(remaining);
+    }
+
     boolean recover(JSONObject backup) {
         if(backup==null || switched)return false;
         int i=player.getCurrentMediaItemIndex();
         try {
+            boolean resumeAfterFailure = failedSong != null;
             MediaItem replacement=item(backup,false);
             long position=player.getCurrentPosition();
             queue.put(i,backup);
@@ -152,7 +164,7 @@ public class PlaybackService extends MediaSessionService {
             player.replaceMediaItem(i,replacement);
             player.seekTo(i,position);
             player.prepare();
-            player.play();
+            if (resumeAfterFailure) player.play();
             return true;
         } catch(Exception ignored) {return false;}
     }

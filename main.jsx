@@ -385,6 +385,7 @@ function App() {
     refreshTick,
     retry + ":" + videoRetry,
     android ? music : null,
+    region,
   );
   const musicVideos = useMemo(
     () =>
@@ -423,7 +424,10 @@ function App() {
   ) {
     const cleanId = id?.startsWith("yt:") ? id.slice(3) : id;
     if (android && !embedded)
-      return start(0, audioQueue(cleanId, source, session, downloads));
+      return start(
+        0,
+        audioQueue(cleanId, source, session, [...downloads, ...tracks], musicVideos),
+      );
     setVideoPlayback({});
     setEmbedError(false);
     const at = source.findIndex((t) => t.id === cleanId);
@@ -985,20 +989,12 @@ function App() {
                     play={openVideo}
                     favorite={favorite}
                     audioOnly={android}
+                    more={
+                      !favoritePage && searchFeed.next ? () => loadMore(false) : null
+                    }
+                    busy={searchFeed.more === "loading"}
+                    error={searchFeed.more === "error"}
                   />
-                  {!favoritePage && searchFeed.next && (
-                    <button
-                      className="more-streams"
-                      disabled={searchFeed.more === "loading"}
-                      onClick={() => loadMore(false)}
-                    >
-                      {searchFeed.more === "loading"
-                        ? "Loading..."
-                        : searchFeed.more === "error"
-                          ? "Retry loading results"
-                          : "Load more songs"}
-                    </button>
-                  )}
                 </section>
               )}
             {list && (

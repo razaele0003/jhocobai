@@ -1,3 +1,4 @@
+import { rankSearch, ytmSearch } from "./ytmusicCatalog.js";
 import { audioQueue } from "./audioQueue.js";
 import { combineStreams } from "./streams.js";
 import assert from "node:assert/strict";
@@ -128,6 +129,7 @@ try {
     continuations: [{ nextContinuationData: { continuation: token } }],
   });
   global.fetch = async (url, options) => {
+    assert.equal(JSON.parse(options.body).context.client.gl, "JP");
     const token = new URL(url).searchParams.get("continuation");
     if (token) {
       assert.equal(token, cursor);
@@ -148,13 +150,13 @@ try {
       },
     });
   };
-  const query = { q: "Band", catalog: "1" };
+  const query = { q: "Band", catalog: "1", region: "JP" };
   const first = await request(youtube, query);
   assert.match(first.next, /^music\./);
   const second = await request(youtube, { ...query, page: first.next });
   assert.equal(second.items[0].id, two.id);
   assert.equal(second.next, undefined);
-  assert.ok(Array.isArray(await request(youtube, { q: "Band" })));
+  assert.ok(Array.isArray(await request(youtube, { q: "Band", region: "JP" })));
   assert.equal(
     await request(youtube, { ...query, page: "music." + "x".repeat(4001) }),
     400,
@@ -162,6 +164,15 @@ try {
   assert.equal(
     await request(youtube, { ...query, channel, page: first.next }),
     400,
+  );
+  global.fetch = async (_, options) => {
+    if (JSON.parse(options.body).params !== "EgWKAQIQAWoMEAMQBBAJEAoQBRAV")
+      throw Error("songs unavailable");
+    return Response.json(shelf(two.id));
+  };
+  assert.deepEqual(
+    (await ytmSearch("Band")).items.map((t) => t.id),
+    [two.id],
   );
   global.fetch = async () => {
     throw Error("temporary outage");
@@ -271,3 +282,38 @@ assert.equal(
 console.log(
   "Native playback queue, preview filtering and SoundCloud fallback passed",
 );
+
+const alt = {
+  ...another,
+  id: "secondAlt01",
+  title: "Artist - Another song (Official Video)",
+};
+const live = { ...another, id: "secondLive1", title: "Another song (Live)" };
+const long = { ...another, id: "longSong001", duration: 280 };
+const third = { ...hit, id: "thirdSong01", title: "Third" };
+const batch = audioQueue(
+  hit.id,
+  [hit, another, alt, third],
+  null,
+  [],
+  [live, long, { ...third, id: "thirdAlt001" }],
+);
+assert.deepEqual(
+  batch.map((t) => t.id),
+  ["yt:" + hit.id, "yt:" + another.id, "yt:" + third.id],
+);
+assert.deepEqual(
+  batch[1].alternates.map((t) => t.id),
+  ["yt:" + alt.id],
+);
+assert.equal(batch[2].alternates[0].id, "yt:thirdAlt001");
+for (const artist of [
+  "Chappell Roan",
+  "\u5b87\u591a\u7530\u30d2\u30ab\u30eb",
+]) {
+  const actual = { artist, title: "Song" };
+  assert.equal(
+    rankSearch([{ artist: "Other", title: artist }, actual], artist)[0],
+    actual,
+  );
+}

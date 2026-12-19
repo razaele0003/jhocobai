@@ -14,6 +14,14 @@ Jhocobai uses a single clean mainstream music pipeline:
 5. **Offline & local tools**: Import local audio files on Android (**Library > Downloads > Import from phone**), or convert local video/audio files to MP3 on-device (**Library > Convert file to MP3**).
 6. **Brazil Dance widget**: Click the floating **DANCE** button on the bottom-right side to trigger the transparent walk-out Brazil dance animation.
 
+## Search and playback coverage
+
+Search combines songs, music videos and general results in parallel. Exact artist matches rank first. Country selections apply to song searches and subsequent pages. Worldwide search uses the US catalog context. Availability varies by provider, location and device. A search result does not guarantee a playable stream.
+
+The Android player builds a queue of up to 50 songs from a search selection. It can retry a failed network stream once and use matching recordings when available. Screen-off playback requires the phone to stay powered on and online for streams. The web player uses the embedded YouTube player.
+
+Design references include [SimpMusic](https://github.com/maxrave-dev/SimpMusic) for parallel searches, [Nuclear](https://github.com/nukeop/nuclear) for alternate sources, [Metrolist](https://github.com/MetrolistGroup/Metrolist) for playback recovery, and [Limusic](https://github.com/SimoHypers/limusic) for queue management.
+
 ## Copyright & takedown notice
 
 Jhocobai is an **open-source, non-commercial personal project** hosted publicly on GitHub.

@@ -43,8 +43,15 @@ async function request(path, params, signal) {
   return { ...data, items: combineStreams(data.items) };
 }
 const empty = { items: [], artistItems: [], state: "", more: "" };
-export function useStreamSearch(query, refresh, retry, device) {
+export function useStreamSearch(
+  query,
+  refresh,
+  retry,
+  device,
+  region = "WORLD",
+) {
   const [data, setData] = useState(empty);
+  const market = /^[A-Z]{2}$/.test(region) ? region : "US";
   const generation = useRef();
   useEffect(() => {
     if (!query) {
@@ -56,14 +63,21 @@ export function useStreamSearch(query, refresh, retry, device) {
     const update = (fn) => {
       if (!controller.signal.aborted) setData(fn);
     };
-    const oldData = (old) => (old.query === query ? old : empty);
-    update((old) => ({ ...oldData(old), query, state: "loading", more: "" }));
+    const oldData = (old) =>
+      old.query === query && old.market === market ? old : empty;
+    update((old) => ({
+      ...oldData(old),
+      query,
+      market,
+      state: "loading",
+      more: "",
+    }));
     async function load() {
       let result;
       try {
         result = await request(
           "youtube",
-          { q: query, catalog: "1" },
+          { q: query, catalog: "1", region: market },
           controller.signal,
         );
       } catch {
@@ -107,7 +121,7 @@ export function useStreamSearch(query, refresh, retry, device) {
     }
     load();
     return () => controller.abort();
-  }, [query, refresh, retry, device]);
+  }, [query, refresh, retry, device, market]);
   async function more(artist = false) {
     const current = generation.current;
     const page = artist ? data.artistNext : data.next;
@@ -120,7 +134,9 @@ export function useStreamSearch(query, refresh, retry, device) {
         {
           catalog: "1",
           page,
-          ...(artist ? { channel: data.artist.id } : { q: query }),
+          ...(artist
+            ? { channel: data.artist.id }
+            : { q: query, region: market }),
         },
         current.signal,
       );

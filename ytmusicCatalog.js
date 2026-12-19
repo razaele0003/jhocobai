@@ -10,6 +10,7 @@ const HEADERS = {
 };
 
 const VALID_ID = /^[\w-]{11}$/;
+const VIDEO_SEARCH_PARAMS = "EgWKAQIQAWoMEAMQBBAJEAoQBRAV";
 const SONG_SEARCH_PARAMS = "EgWKAQIIAWoMEAMQBBAJEAoQBRAV";
 
 function clientContext(gl = "US") {
@@ -86,6 +87,7 @@ function parseItem(renderer, region) {
     .split(" • ")
     .map((s) => s.trim())
     .filter(Boolean);
+  if (parts[0] === "Episode" || parts[0] === "Podcast") return null;
   const durPart = parts.find((p) => /^\d+:\d{2}(?::\d{2})?$/.test(p)) || "";
   const artist =
     parts.find(
@@ -98,6 +100,8 @@ function parseItem(renderer, region) {
         p !== durPart &&
         !/\b(plays|views)\b/i.test(p),
     ) || "Unknown artist";
+  const channelId = subRuns.find((run) => run.text?.trim() === artist)
+    ?.navigationEndpoint?.browseEndpoint?.browseId;
   const image = bestThumb(
     renderer.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails,
   );
@@ -105,6 +109,7 @@ function parseItem(renderer, region) {
     id,
     title,
     artist,
+    ...(/^UC[\w-]{22}$/.test(channelId) ? { channelId } : {}),
     duration: parseDuration(durPart),
     image: image || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
     ...(region ? { region } : {}),
@@ -126,11 +131,35 @@ function nextPage(shelf) {
     return "music." + Buffer.from(token).toString("base64url");
 }
 
-export async function ytmMore(page) {
+const normalize = (value) =>
+  value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\p{M}]/gu, "");
+
+export function rankSearch(items, query) {
+  const q = normalize(query);
+  if (!q) return items;
+  const scored = items.map((item) => {
+    const artist = normalize(
+      item.artist.replace(/( - topic|vevo| official)$/i, ""),
+    );
+    const title = normalize(item.title);
+    let score = 0;
+    if (artist === q || artist + title === q || title + artist === q) score = 3;
+    else if (title === q) score = 2;
+    else if (q.length > 3 && (artist.includes(q) || title.includes(q)))
+      score = 1;
+    return { item, score };
+  });
+  return scored.sort((a, b) => b.score - a.score).map((x) => x.item);
+}
+
+export async function ytmMore(page, gl = "US", query = "") {
   const token = Buffer.from(page.slice(6), "base64url").toString();
   const data = await ytmPost(
     "search",
-    { context: clientContext() },
+    { context: clientContext(gl) },
     6500,
     token,
   );
@@ -140,11 +169,14 @@ export async function ytmMore(page) {
     collectRenderers(shelf.contents).map((r) => parseItem(r)),
   );
   const next = nextPage(shelf);
-  return { items, next: next === page ? undefined : next };
+  return {
+    items: rankSearch(items, query),
+    next: next === page ? undefined : next,
+  };
 }
 
 export async function ytmSearch(query, gl = "US") {
-  const [songsData, allData] = await Promise.allSettled([
+  const [songsData, allData, videoData] = await Promise.allSettled([
     ytmPost("search", {
       context: clientContext(gl),
       query,
@@ -153,6 +185,11 @@ export async function ytmSearch(query, gl = "US") {
     ytmPost("search", {
       context: clientContext(gl),
       query,
+    }),
+    ytmPost("search", {
+      context: clientContext(gl),
+      query,
+      params: VIDEO_SEARCH_PARAMS,
     }),
   ]);
   const songs =
@@ -167,7 +204,13 @@ export async function ytmSearch(query, gl = "US") {
           .map((r) => parseItem(r))
           .filter(Boolean)
       : [];
-  const items = dedupe([...songs, ...more]);
+  const videos = collectRenderers(videoData.value)
+    .map((r) => parseItem(r))
+    .filter(Boolean);
+  const items = rankSearch(dedupe([...songs, ...more, ...videos]), query);
+  const artist = items.find(
+    (t) => t.channelId && normalize(t.artist) === normalize(query),
+  );
   if (!items.length) throw Error("No YouTube Music results");
   const sections =
     songsData.value?.contents?.tabbedSearchResultsRenderer?.tabs?.flatMap(
@@ -176,7 +219,11 @@ export async function ytmSearch(query, gl = "US") {
   const shelf = sections?.find(
     (section) => section.musicShelfRenderer,
   )?.musicShelfRenderer;
-  return { items, next: nextPage(shelf) };
+  return {
+    items,
+    next: nextPage(shelf),
+    artist: artist ? { id: artist.channelId, name: artist.artist } : undefined,
+  };
 }
 
 export async function ytmSuggest(input, gl = "US") {

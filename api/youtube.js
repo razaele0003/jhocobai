@@ -33,10 +33,12 @@ export default async function handler(req, res) {
   const q = String(req.query.q || "")
     .trim()
     .slice(0, 100);
+  const market = String(req.query.region || "US");
   const channel = String(req.query.channel || "");
   const page = String(req.query.page || "");
   const musicPage = !channel && /^music\.[\w-]{2,4000}$/.test(page);
   if (
+    !/^[A-Z]{2}$/.test(market) ||
     (!channel && !q) ||
     (channel && !/^UC[\w-]{22}$/.test(channel)) ||
     (!musicPage && !/^[\w=-]{0,256}$/.test(page))
@@ -51,7 +53,9 @@ export default async function handler(req, res) {
 
   if (!channel && (!page || musicPage)) {
     try {
-      const primary = musicPage ? await ytmMore(page) : await ytmSearch(q);
+      const primary = musicPage
+        ? await ytmMore(page, market, q)
+        : await ytmSearch(q, market);
       cache();
       return res.json(req.query.catalog === "1" ? primary : primary.items);
     } catch {

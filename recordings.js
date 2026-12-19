@@ -9,7 +9,7 @@ const topic = (video) => / - topic$/i.test(video.artist);
 const channel = (video) =>
   clean(video.artist.replace(/( - topic|vevo| official)$/i, ""));
 const compact = (text) => text.replaceAll(" ", "");
-const key = (song) => clean(song.artist) + "|" + clean(song.title);
+export const recordingKey = (song) => clean(song.artist) + "|" + clean(song.title);
 
 function relevance(song, query) {
   const title = clean(song.title),
@@ -50,7 +50,7 @@ export function matchesLibrary(song, query) {
 
 export function sameAudio(a, b) {
   return (
-    key(a) === key(b) &&
+    recordingKey(a) === recordingKey(b) &&
     a.duration > 0 &&
     b.duration > 0 &&
     Math.abs(a.duration - b.duration) <= 2
@@ -131,7 +131,7 @@ export function matchReleases(term, apple, deezer, videos) {
   function add(song, source, index) {
     const score = relevance(song, query);
     if (!score) return;
-    let k = key(song);
+    let k = recordingKey(song);
     const prior = results.get(k);
     if (prior?.duration && song.duration && !sameAudio(prior, song))
       k += "|" + song.duration;
@@ -158,7 +158,7 @@ export function matchReleases(term, apple, deezer, videos) {
   videos.forEach((video, i) => {
     if (!topic(video)) return;
     const song = { ...video, artist: video.artist.replace(/ - topic$/i, "") };
-    if (!results.has(key(song))) add(song, "topic", i);
+    if (!results.has(recordingKey(song))) add(song, "topic", i);
   });
   for (const entry of results.values()) {
     let best = 0;
