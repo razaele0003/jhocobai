@@ -180,3 +180,13 @@ export function matchReleases(term, apple, deezer, videos) {
     : videos;
   return { top, releases, videos: prioritized };
 }
+
+// Provider search can return unrelated partial-word hits. Keep the provider's
+// order for ties, and never substitute an uploader's name with another artist.
+export function audioResults(tracks, query) {
+  const term = clean(query);
+  return tracks.filter(t => t.duration > 30 &&
+    !/\b(teaser|preview|snipp?et|trailer)\b/i.test(t.title) &&
+    (!term || matchesLibrary(t,term)))
+    .sort((a,b)=>relevance(b,term)-relevance(a,term));
+}

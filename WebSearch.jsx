@@ -68,12 +68,12 @@ export default function WebSearch({
       <p>No matching songs here.</p>
     );
   const groups = [
-    "Songs",
+    "Audio",
+    "YouTube Music",
     "Videos",
     "Related",
     "Albums",
     "Playlists",
-    "Direct audio",
   ];
   if (artistSongs.length) groups.push("Artist uploads");
   return (
@@ -97,7 +97,12 @@ export default function WebSearch({
           </button>
         ))}
       </div>
-      {tab === "Songs" &&
+      {tab !== "Audio" && (
+        <p className="source-note">
+          These results play in the embedded YouTube player.
+        </p>
+      )}
+      {tab === "YouTube Music" &&
         (items.length ? (
           songs.length ? (
             list(songs, {

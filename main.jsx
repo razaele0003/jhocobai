@@ -42,6 +42,7 @@ import VideoPlayer from "./VideoPlayer.jsx";
 import BrazilDance from "./BrazilDance.jsx";
 import Lyrics from "./Lyrics.jsx";
 import {
+  audioResults,
   chartRecording,
   matchesLibrary,
   playbackVideos,
@@ -115,11 +116,13 @@ function normalizeClip(t) {
 
 function App() {
   const [page, go] = useState("Home");
-  const [searchTab, setSearchTab] = useState("Songs");
+  const [searchTab, setSearchTab] = useState("Audio");
+  const [panel, setPanel] = useState(() => window.innerWidth >= 1120);
+  const [showCharts, setShowCharts] = useState(false);
   const [term, submit] = useState("");
   const [genre, filter] = useState("All");
   const [tracks, setTracks] = useState([]);
-  useEffect(() => setSearchTab("Songs"), [term]);
+  useEffect(() => setSearchTab("Audio"), [term]);
   const [status, message] = useState("Loading music…");
   const [likes, like] = saved("likes", []);
   const [lists, save] = saved("playlists", []);
@@ -165,6 +168,8 @@ function App() {
   const lastPlayed = useRef("");
 
   const current = queue[index];
+  const panelOpen = !android && current && !video && panel;
+  const upNext = queue.slice(index+1).concat(queue.slice(0,index)).slice(0,4);
   const home = page === "Home";
   const offlineMode = android && !connected;
   const offlineHome = offlineMode && home;
@@ -183,8 +188,9 @@ function App() {
     catalog(term, genre, controller.signal)
       .then((songs) => {
         if (controller.signal.aborted) return;
-        setTracks(songs);
-        message(songs.length ? "" : "No matching audio tracks.");
+        const results = android ? songs : audioResults(songs, term);
+        setTracks(results);
+        message(results.length ? "" : "No matching audio tracks.");
       })
       .catch(() => {
         if (!controller.signal.aborted)
@@ -371,7 +377,7 @@ function App() {
   const list = lists.find((l) => l.id === page);
 
   const browseStreams = connected && (home || (page === "Search" && !term));
-  const feed = useRegionalMusic(browseStreams ? region : null, refreshTick);
+  const feed = useRegionalMusic(browseStreams && (android || showCharts) ? region : null, refreshTick);
   const chart = useMemo(
     () => rankStreams(feed.items, latestUploads),
     [feed.items, latestUploads],
@@ -432,6 +438,7 @@ function App() {
         audioQueue(cleanId, source, session, [...downloads, ...tracks], musicVideos),
       );
     if (!session?.recovering) failedEmbeds.current.clear();
+    if (window.innerWidth < 1120) setPanel(false);
     setVideoPlayback({});
     setEmbedError(false);
     const at = source.findIndex((t) => t.id === cleanId);
@@ -481,6 +488,26 @@ function App() {
     }
   }
 
+  useEffect(() => {
+    if (android || !navigator.mediaSession || !window.MediaMetadata || !current || video) return;
+    const session = navigator.mediaSession;
+    session.metadata = new MediaMetadata({
+      title:current.title, artist:current.artist,
+      artwork:[{src: current.image || "/icon.svg"}],
+    });
+    const controls = {play:resume, pause, nexttrack:()=>next(1), previoustrack:()=>next(-1),
+      seekto:({seekTime})=>{if(Number.isFinite(seekTime))audio.current.currentTime=seekTime}};
+    for(const [action,handler] of Object.entries(controls)){
+      try { session.setActionHandler(action,handler); } catch {}
+    }
+    return ()=>{
+      session.metadata=null;
+      for(const action of Object.keys(controls)){
+        try { session.setActionHandler(action,null); } catch {}
+      }
+    };
+  },[current,video,queue,index,shuffle]);
+
   const failedEmbeds = useRef(new Set());
   // Automatic fallback if a distributor blocks an embed on web.
   useEffect(() => {
@@ -526,6 +553,11 @@ function App() {
         .filter((t) => t.id.startsWith("yt:"))
         .map(normalizeClip);
       return openVideo(selected.id.slice(3), null, clips, true);
+    }
+    if (!android) {
+      // A mixed history or playlist must not switch an audio session to an embed.
+      songs = songs.filter(t => !t.id.startsWith("yt:"));
+      i = songs.indexOf(selected);
     }
     if (offlineMode) {
       songs = songs.filter(offline);
@@ -586,6 +618,7 @@ function App() {
 
   function navigate(p) {
     go(p);
+    if (window.innerWidth < 1120) setPanel(false);
     input.current?.reset(p === "Search");
     watch("");
     submit("");
@@ -634,6 +667,8 @@ function App() {
       );
     watch("");
     document.querySelector("main").scrollTop = 0;
+    setSearchTab("Audio");
+    if (window.innerWidth < 1120) setPanel(false);
     submit(q);
     go("Search");
     reload(retry + 1);
@@ -773,7 +808,7 @@ function App() {
           )}
         </small>
       </aside>
-      <main>
+      <main className={panelOpen ? "with-panel" : ""}>
         <header>
           <Discover
             key={String(offlineMode)}
@@ -866,14 +901,14 @@ function App() {
                 disabled={
                   offlineHome
                     ? !downloads.length
-                    : !tracks.length && !chart?.length
+                    : !tracks.length && (!android || !chart?.length)
                 }
                 onClick={() =>
                   offlineHome
                     ? start(0, downloads)
                     : tracks.length
                       ? start(0, tracks)
-                      : chart?.length && openVideo(chart[0].id, null, chart)
+                      : android && chart?.length && openVideo(chart[0].id, null, chart)
                 }
               >
                 <Play fill="currentColor" />
@@ -912,7 +947,12 @@ function App() {
             )}
           </>
         )}
-        {browseStreams && (
+        {browseStreams && !android && (
+          <button className="chart-toggle" aria-expanded={showCharts} onClick={()=>setShowCharts(v=>!v)}>
+            <Play /> {showCharts ? "Hide" : "Browse"} YouTube charts
+          </button>
+        )}
+        {browseStreams && (android || showCharts) && (
           <StreamShelf
             audioOnly={android}
             title="Music charts"
@@ -936,6 +976,7 @@ function App() {
               ? "Search downloads"
               : list?.name || (page === "Search" && term ? term : page)}
         </h2>
+        {!android && (home || (page === "Search" && !term)) && status && <p role="status">{status}</p>}
         {page === "Library" ? (
           <div className="library">
             {nav("Favorites", Star)}
@@ -1059,10 +1100,15 @@ function App() {
                     : "Nothing here yet. Explore Music charts on Home or search any song."}
                 </p>
               )}
-            {!android && page === "Search" && term && searchTab === "Direct audio" && (
-              <p role="status">{status || "Direct streams from Audius and Openverse"}</p>
+            {!android && page === "Search" && term && searchTab === "Audio" && (
+              <div className="audio-status">
+                <p role="status">{status || ("Audio only - " + rows.length + (rows.length === 1 ? " track" : " tracks"))}</p>
+                {!rows.length && !status.startsWith("Loading") && (
+                  <button onClick={()=>setSearchTab("YouTube Music")}>Check YouTube Music (embedded player)</button>
+                )}
+              </div>
             )}
-            {(android || page !== "Search" || !term || searchTab === "Direct audio") && rows.map((t, i) => (
+            {(android || page !== "Search" || !term || searchTab === "Audio") && rows.map((t, i) => (
               <div className="row" key={t.id}>
                 <button className="song" onClick={() => start(i)}>
                   <em>{i + 1}</em>
@@ -1130,6 +1176,28 @@ function App() {
           </>
         )}
       </main>
+      {panelOpen && (
+        <section className="audio-panel" aria-label="Now playing">
+          <div className="panel-head">
+            <strong>Now playing</strong>
+            <button title="Close now playing" onClick={()=>setPanel(false)}><X/></button>
+          </div>
+          <Cover track={current} />
+          <h2>{current.title}</h2>
+          <span>{current.artist} &middot; {providerLabel(current)}</span>
+          <div className="panel-actions">
+            {favorite(current)}
+            <button onClick={()=>setShowLyrics(v=>!v)}><AlignLeft/>Lyrics</button>
+            <button onClick={()=>add(current)}><Plus/>Playlist</button>
+          </div>
+          {!!upNext.length && !shuffle && !repeat && <>
+            <h3>Up next</h3>
+            {upNext.map((track,n)=><button key={track.id} className="panel-track" onClick={()=>start((index+n+1)%queue.length,queue)}>
+              <Cover track={track}/><div><strong>{track.title}</strong><span>{track.artist}</span></div>
+            </button>)}
+          </>}
+        </section>
+      )}
       <footer>
         <audio
           ref={audio}
@@ -1218,7 +1286,11 @@ function App() {
         ) : (
           <>
             <div className="now">
-              <Cover track={current} />
+              {!android && current ? (
+                <button className="panel-toggle" title="Now playing" aria-expanded={!!panelOpen} onClick={()=>setPanel(v=>!v)}>
+                  <Cover track={current} />
+                </button>
+              ) : <Cover track={current} />}
               <div>
                 <strong>{current?.title || "Jhocobai"}</strong>
                 <span>

@@ -1534,3 +1534,46 @@ header {
   .web-results .stream-track {padding:0}
   .web-results .stream-start time {display:none}
 }
+.chart-toggle,.audio-status button {color:var(--purple);padding:10px 0;font-size:14px}
+.audio-status p,.source-note {color:#bdb6cd;font-size:14px;margin:8px 0 14px}
+.audio-status + .row {background:linear-gradient(105deg,#b493ff26,#ffffff08);padding-block:10px;margin-bottom:8px}
+.audio-status + .row .song img {width:62px;height:62px}
+.audio-status + .row .song strong {font-size:18px}
+.now .panel-toggle {display:flex;padding:0;flex:none}
+.panel-toggle:hover img {outline:2px solid var(--purple)}
+.audio-panel {
+  position:fixed;
+  z-index:3;
+  right:0;
+  top:0;
+  bottom:var(--bottom);
+  background:#151419;
+  border-left:1px solid #ffffff10;
+  width:clamp(300px,23vw,390px);
+  padding:16px 22px 36px;
+  overflow-y:auto;
+  scrollbar-width:thin;
+}
+.panel-head,.panel-actions,.panel-track {display:flex;align-items:center;gap:8px}
+.panel-head {justify-content:space-between;margin-bottom:12px}
+.audio-panel>img {display:block;width:100%;height:auto;aspect-ratio:1;border-radius:14px}
+.audio-panel h2 {margin:18px 0 5px;overflow-wrap:anywhere;font-size:23px}
+.audio-panel>span {color:#bdb6cd}
+.panel-actions {margin:16px 0 22px;padding-bottom:16px;border-bottom:1px solid #ffffff12}
+.panel-actions button {font-size:13px;gap:6px;padding:8px}
+.panel-track {width:100%;text-align:left;padding:7px 0;gap:12px}
+.panel-track img {flex:none}
+.panel-track div {min-width:0}
+.panel-track strong,.panel-track span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel-track strong {color:white;font-size:14px}
+.panel-track span {font-size:13px;margin-top:4px}
+@media(min-width:1120px){main.with-panel {right:clamp(300px,23vw,390px)}}
+@media(max-width:1119px){
+  .audio-panel {width:min(100%,390px);box-shadow:-12px 0 40px #0006;z-index:3}
+  .audio-panel>img {max-width:32vh;margin:auto}
+}
+@media(max-width:540px){
+  .audio-status + .row .song img {width:42px;height:42px}
+  .audio-status + .row .song strong {font-size:15px}
+  .audio-status + .row {padding-inline:0}
+}

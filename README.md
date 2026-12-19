@@ -16,7 +16,9 @@ Jhocobai uses a single clean mainstream music pipeline:
 
 ## Search and playback coverage
 
-Web search defaults to **Songs**, which queues only recordings tagged as art tracks by YouTube Music. These use the visible YouTube embed with album art. **Videos** keeps other uploads separate. **Direct audio** uses the browser audio player for Audius and Openverse. **Related** builds a mix from the leading result. **Albums** and **Playlists** open track lists inside Jhocobai, limited to the first collection page.
+Web search opens **Audio** first. This uses the browser audio player for Audius and Openverse and keeps embedded videos out of autoplay. Click the cover in the bottom bar to toggle Now Playing, lyrics and the upcoming queue. Browser media controls depend on the operating system. Direct audio availability varies and user uploads can differ from official recordings.
+
+**YouTube Music** opens art tracks in a visible YouTube embed. **Videos** keeps other uploads separate. **Related** builds a mix from the leading result. **Albums** and **Playlists** open track lists inside Jhocobai, limited to the first collection page. All these tabs use embedded playback.
 
 The category design was informed by [Musify's search page](https://github.com/gokadzev/Musify/blob/master/lib/screens/search_page.dart). Run `node web-search-test.mjs` after building to check the mobile web flow with fixture data.
 

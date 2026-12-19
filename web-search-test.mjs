@@ -27,6 +27,37 @@ try {
   };
   await p.route("**/*", (r) => {
     const url = new URL(r.request().url());
+    if (url.host === "api.audius.co" && url.pathname.endsWith("/stream")) {
+      // Ten seconds of silent PCM exercise real media decoding and transport.
+      const wav = Buffer.alloc(80044, 128);
+      wav.write("RIFF");
+      wav.writeUInt32LE(wav.length - 8, 4);
+      wav.write("WAVEfmt ", 8);
+      wav.writeUInt32LE(16, 16);
+      wav.writeUInt16LE(1, 20);
+      wav.writeUInt16LE(1, 22);
+      wav.writeUInt32LE(8000, 24);
+      wav.writeUInt32LE(8000, 28);
+      wav.writeUInt16LE(1, 32);
+      wav.writeUInt16LE(8, 34);
+      wav.write("data", 36);
+      wav.writeUInt32LE(wav.length - 44, 40);
+      return r.fulfill({ contentType: "audio/wav", body: wav });
+    }
+    if (url.host === "api.audius.co") {
+      return r.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: {
+          data: ["First", "Second", "Preview"].map((title, i) => ({
+            id: "track" + i,
+            user: { name: "Band" },
+            title,
+            duration: 200,
+            is_streamable: true,
+          })),
+        },
+      });
+    }
     if (url.pathname === "/api/youtube") {
       const q = url.searchParams;
       if (q.has("suggest")) return r.fulfill({ json: [] });
@@ -47,6 +78,26 @@ try {
   await field.press("Enter");
   const results = p.locator(".web-results");
   const tracks = results.locator(".stream-start");
+  await p.locator(".row .song").first().click();
+  await p.waitForFunction(
+    () => document.querySelector("audio").currentTime > 0,
+  );
+  assert.equal(await p.locator(".row .song").count(), 2);
+  assert.equal(await p.locator("iframe").count(), 0);
+  await p.locator(".panel-toggle").click();
+  await p.locator(".panel-track").click();
+  await p.waitForFunction(() =>
+    document.querySelector("audio").currentSrc.includes("track1"),
+  );
+  await p.getByTitle("Close now playing").click();
+  await p.locator("audio").evaluate((a) => a.dispatchEvent(new Event("ended")));
+  await p.waitForFunction(() =>
+    document.querySelector("audio").currentSrc.includes("track0"),
+  );
+  assert.equal(await p.locator("iframe").count(), 0);
+  await results
+    .getByRole("button", { name: "YouTube Music", exact: true })
+    .click();
   await tracks.first().waitFor();
   assert.equal(await tracks.count(), 2);
   assert.match(await tracks.first().innerText(), /YouTube Music/);
@@ -66,8 +117,10 @@ try {
   await tab("Related");
   await tracks.filter({ hasText: "Second" }).waitFor();
   assert.equal(await tracks.count(), 1);
-  await tab("Direct audio");
+  await tab("Audio");
   assert.equal(await tracks.count(), 0);
+  await p.locator(".row .song").first().click();
+  assert.equal(await p.locator("iframe").count(), 0);
   console.log(
     "Mobile web search, art-track queue isolation, videos, related, albums and playlists passed",
   );

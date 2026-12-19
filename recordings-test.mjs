@@ -87,3 +87,8 @@ for (const v of [
   { ...lyrics, title: "She Will Be Loved" },
 ])
   assert.equal(matchReleases(song.title, [song], [], [v]).top.video, undefined);
+
+import {audioResults} from "./recordings.js";
+const uploads = ["Song remix","Song","Song preview","Unrelated"].map(title=>({title,artist:"Uploader",duration:195}));
+assert.deepEqual(audioResults(uploads,"song"),[uploads[1],uploads[0]]);
+assert.deepEqual(audioResults(uploads,"other artist"),[]);
