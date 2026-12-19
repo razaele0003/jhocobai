@@ -28,6 +28,7 @@ import Cover, { music } from "./Cover.jsx";
 import { Capacitor } from "@capacitor/core";
 import "./style.css";
 import Discover from "./Discover.jsx";
+import WebSearch from "./WebSearch.jsx";
 import StreamShelf from "./StreamShelf.jsx";
 import {
   useRegionalMusic,
@@ -114,9 +115,11 @@ function normalizeClip(t) {
 
 function App() {
   const [page, go] = useState("Home");
+  const [searchTab, setSearchTab] = useState("Songs");
   const [term, submit] = useState("");
   const [genre, filter] = useState("All");
   const [tracks, setTracks] = useState([]);
+  useEffect(() => setSearchTab("Songs"), [term]);
   const [status, message] = useState("Loading music…");
   const [likes, like] = saved("likes", []);
   const [lists, save] = saved("playlists", []);
@@ -428,6 +431,7 @@ function App() {
         0,
         audioQueue(cleanId, source, session, [...downloads, ...tracks], musicVideos),
       );
+    if (!session?.recovering) failedEmbeds.current.clear();
     setVideoPlayback({});
     setEmbedError(false);
     const at = source.findIndex((t) => t.id === cleanId);
@@ -477,9 +481,12 @@ function App() {
     }
   }
 
+  const failedEmbeds = useRef(new Set());
   // Automatic fallback if a distributor blocks an embed on web.
   useEffect(() => {
     if (!video || embedError !== activeId || !activeClip) return;
+    failedEmbeds.current.add(activeId);
+    if (failedEmbeds.current.size >= 3) return;
     const song = chartRecording(activeClip) || activeClip;
     const request = new AbortController();
     setRecovering(true);
@@ -494,12 +501,12 @@ function App() {
       .then((result) => {
         if (request.signal.aborted || !result?.items) return;
         const clips = playbackVideos(song, result.items)
-          .filter((t) => t.id !== activeId)
+          .filter((t) => !failedEmbeds.current.has(t.id) && (!activeClip.artTrack || t.artTrack))
           .slice(0, 3);
         if (!clips.length) return;
         const at = videoQueue.findIndex((t) => t.id === activeId);
         const rest = videoQueue.slice(at + 1).concat(videoQueue.slice(0, at));
-        openVideo(clips[0].id, { song, clips }, [clips[0], ...rest], true);
+        openVideo(clips[0].id, { song, clips, recovering: true }, [clips[0], ...rest], true);
       })
       .catch(() => {})
       .finally(() => {
@@ -943,7 +950,23 @@ function App() {
           </div>
         ) : (
           <>
-            {page === "Search" && term && !offlineMode && searchFeed.artist && (
+            {!android && page === "Search" && term && !offlineMode && (
+              <WebSearch
+                key={term + ":" + region}
+                tab={searchTab}
+                choose={setSearchTab}
+                query={term}
+                region={region}
+                feed={searchFeed}
+                items={musicVideos}
+                artistSongs={artistSongs}
+                play={openVideo}
+                favorite={favorite}
+                loadMore={loadMore}
+                retry={() => retryVideo(n => n + 1)}
+              />
+            )}
+            {android && page === "Search" && term && !offlineMode && searchFeed.artist && (
               <StreamShelf
                 audioOnly={android}
                 key={term + ":artist"}
@@ -959,7 +982,7 @@ function App() {
               />
             )}
             {!offlineMode &&
-              ((page === "Search" && term) ||
+              ((android && page === "Search" && term) ||
                 (favoritePage && favoriteVideos.length > 0)) && (
                 <section className="native-results">
                   <h3>{favoritePage ? "Favorite songs" : "Songs"}</h3>
@@ -1036,7 +1059,10 @@ function App() {
                     : "Nothing here yet. Explore Music charts on Home or search any song."}
                 </p>
               )}
-            {rows.map((t, i) => (
+            {!android && page === "Search" && term && searchTab === "Direct audio" && (
+              <p role="status">{status || "Direct streams from Audius and Openverse"}</p>
+            )}
+            {(android || page !== "Search" || !term || searchTab === "Direct audio") && rows.map((t, i) => (
               <div className="row" key={t.id}>
                 <button className="song" onClick={() => start(i)}>
                   <em>{i + 1}</em>

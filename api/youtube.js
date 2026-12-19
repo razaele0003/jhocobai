@@ -1,15 +1,47 @@
 import { searchCatalog } from "../youtubeCatalog.js";
-import { ytmMore, ytmRadio, ytmSearch, ytmSuggest } from "../ytmusicCatalog.js";
+import {
+  collectionTracks,
+  findCollections,
+  validCollection,
+  ytmMore,
+  ytmRadio,
+  ytmSearch,
+  ytmSuggest,
+} from "../ytmusicCatalog.js";
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "https://localhost");
   if (req.method !== "GET") return res.status(405).end();
 
+  const market = String(req.query.region || "US");
+  if (!/^[A-Z]{2}$/.test(market)) return res.status(400).end();
+  const kind = String(req.query.kind || "");
+  const collection = String(req.query.collection || "");
+  if (kind || collection) {
+    const query = String(req.query.q || "")
+      .trim()
+      .slice(0, 100);
+    if (
+      collection
+        ? !validCollection(collection)
+        : !query || !["albums", "playlists"].includes(kind)
+    )
+      return res.status(400).end();
+    try {
+      const result = collection
+        ? await collectionTracks(collection, market)
+        : await findCollections(query, kind, market);
+      res.setHeader("Cache-Control", "public, s-maxage=900");
+      return res.json(result);
+    } catch {
+      return res.status(502).json({ error: "Collection unavailable" });
+    }
+  }
   const radio = String(req.query.radio || "").trim();
   if (radio) {
     if (!/^[\w-]{11}$/.test(radio)) return res.status(400).end();
     try {
-      const result = await ytmRadio(radio);
+      const result = await ytmRadio(radio, market);
       res.setHeader("Cache-Control", "public, s-maxage=900");
       return res.json(result);
     } catch {
@@ -33,12 +65,10 @@ export default async function handler(req, res) {
   const q = String(req.query.q || "")
     .trim()
     .slice(0, 100);
-  const market = String(req.query.region || "US");
   const channel = String(req.query.channel || "");
   const page = String(req.query.page || "");
   const musicPage = !channel && /^music\.[\w-]{2,4000}$/.test(page);
   if (
-    !/^[A-Z]{2}$/.test(market) ||
     (!channel && !q) ||
     (channel && !/^UC[\w-]{22}$/.test(channel)) ||
     (!musicPage && !/^[\w=-]{0,256}$/.test(page))

@@ -16,6 +16,10 @@ Jhocobai uses a single clean mainstream music pipeline:
 
 ## Search and playback coverage
 
+Web search defaults to **Songs**, which queues only recordings tagged as art tracks by YouTube Music. These use the visible YouTube embed with album art. **Videos** keeps other uploads separate. **Direct audio** uses the browser audio player for Audius and Openverse. **Related** builds a mix from the leading result. **Albums** and **Playlists** open track lists inside Jhocobai, limited to the first collection page.
+
+The category design was informed by [Musify's search page](https://github.com/gokadzev/Musify/blob/master/lib/screens/search_page.dart). Run `node web-search-test.mjs` after building to check the mobile web flow with fixture data.
+
 Search combines songs, music videos and general results in parallel. Exact artist matches rank first. Country selections apply to song searches and subsequent pages. Worldwide search uses the US catalog context. Availability varies by provider, location and device. A search result does not guarantee a playable stream.
 
 The Android player builds a queue of up to 50 songs from a search selection. It can retry a failed network stream once and use matching recordings when available. Screen-off playback requires the phone to stay powered on and online for streams. The web player uses the embedded YouTube player.

@@ -72,6 +72,11 @@ function parseItem(renderer, region) {
     renderer.overlay?.musicItemThumbnailOverlayRenderer?.content
       ?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId;
   if (!VALID_ID.test(id || "")) return null;
+  const type =
+    renderer.overlay?.musicItemThumbnailOverlayRenderer?.content
+      ?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint
+      ?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig
+      ?.musicVideoType;
   const cols = renderer.flexColumns || [];
   const title =
     cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
@@ -88,7 +93,11 @@ function parseItem(renderer, region) {
     .map((s) => s.trim())
     .filter(Boolean);
   if (parts[0] === "Episode" || parts[0] === "Podcast") return null;
-  const durPart = parts.find((p) => /^\d+:\d{2}(?::\d{2})?$/.test(p)) || "";
+  const durPart =
+    renderer.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text
+      ?.runs?.[0]?.text ||
+    parts.find((p) => /^\d+:\d{2}(?::\d{2})?$/.test(p)) ||
+    "";
   const artist =
     parts.find(
       (p) =>
@@ -109,6 +118,7 @@ function parseItem(renderer, region) {
     id,
     title,
     artist,
+    ...(type === "MUSIC_VIDEO_TYPE_ATV" ? { artTrack: true } : {}),
     ...(/^UC[\w-]{22}$/.test(channelId) ? { channelId } : {}),
     duration: parseDuration(durPart),
     image: image || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
@@ -333,4 +343,51 @@ export async function ytmRadio(videoId, gl = "US") {
   const unique = dedupe(items);
   if (!unique.length) throw Error("No radio tracks");
   return { items: unique };
+}
+
+const collectionFilters = {
+  albums: "EgWKAQIYAWoMEA4QChADEAQQCRAF",
+  playlists: "EgWKAQIoAWoMEA4QChADEAQQCRAF",
+};
+
+export async function findCollections(query, kind, gl) {
+  const data = await ytmPost("search", {
+    context: clientContext(gl),
+    query,
+    params: collectionFilters[kind],
+  });
+  const results = new Map();
+  for (const r of collectRenderers(data)) {
+    const id = r.navigationEndpoint?.browseEndpoint?.browseId;
+    if (!validCollection(id)) continue;
+    const [title, subtitle] = (r.flexColumns || []).map((col) =>
+      col.musicResponsiveListItemFlexColumnRenderer?.text?.runs
+        ?.map((x) => x.text)
+        .join("")
+        .trim(),
+    );
+    if (title)
+      results.set(id, {
+        id,
+        title,
+        subtitle,
+        image: bestThumb(
+          r.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails,
+        ),
+      });
+  }
+  return { items: [...results.values()] };
+}
+
+export function validCollection(id) {
+  return /^(MPRE|VL)[\w-]{5,160}$/.test(id || "");
+}
+
+export async function collectionTracks(browseId, gl) {
+  const data = await ytmPost("browse", {
+    context: clientContext(gl),
+    browseId,
+  });
+  const items = dedupe(collectRenderers(data).map((r) => parseItem(r)));
+  return { items };
 }

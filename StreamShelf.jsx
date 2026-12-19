@@ -13,6 +13,7 @@ const day = new Intl.DateTimeFormat(undefined, {
 
 export default function StreamShelf({
   title,
+  searchList = false,
   audioOnly,
   items,
   play,
@@ -26,7 +27,7 @@ export default function StreamShelf({
   error,
   favorite,
 }) {
-  const [limit, setLimit] = useState(6);
+  const [limit, setLimit] = useState(searchList ? 30 : 6);
   const expanded = limit > 6;
   const markets = region
     ? [...new Set([...regions, region])]
@@ -56,7 +57,7 @@ export default function StreamShelf({
             ))}
           </select>
         )}
-        {items?.length > 6 && (
+        {!searchList && items?.length > 6 && (
           <button
             onClick={() => setLimit(expanded ? 6 : 30)}
             aria-expanded={expanded}
@@ -101,7 +102,10 @@ export default function StreamShelf({
                   <span>
                     {audioOnly
                       ? t.artist.replace(/ - Topic$/i, "")
-                      : t.artist + " \u00b7 YouTube"}
+                      : t.artist +
+                        (t.artTrack
+                          ? " \u00b7 YouTube Music"
+                          : " \u00b7 YouTube")}
                   </span>
                   {region && t.publishedAt && (
                     <small>
@@ -111,6 +115,12 @@ export default function StreamShelf({
                     </small>
                   )}
                 </div>
+                {searchList && t.duration > 0 && (
+                  <time>
+                    {Math.floor(t.duration / 60)}:
+                    {String(t.duration % 60).padStart(2, "0")}
+                  </time>
+                )}
                 <Play fill="currentColor" aria-hidden="true" />
               </button>
               {favorite(t, true)}

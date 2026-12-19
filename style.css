@@ -1492,3 +1492,45 @@ header {
   color: #dfd9ee;
   line-height: 1.7;
 }
+.web-results .search-categories {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 12px 0 18px;
+}
+.web-results .search-categories button {
+  flex: none;
+  padding: 8px 16px;
+  border-radius: 24px;
+  background: #ffffff12;
+  font-size: 14px;
+}
+.web-results .search-categories button[aria-pressed="true"] {
+  background: var(--purple);
+  color: #171020;
+}
+.web-results .stream-head {display:none}
+.web-results .stream-grid {grid-template-columns:minmax(0,1fr);gap:3px}
+.web-results .stream-track {background:transparent;padding:2px 6px}
+.web-results .stream-track:hover,.web-results .stream-track:focus-within {background:#ffffff0d}
+.web-results .stream-track:first-child {background:linear-gradient(110deg,#b493ff26,#ffffff08);padding:12px 8px;margin-bottom:8px}
+.web-results .stream-track:first-child strong {font-size:19px}
+.web-results .stream-track:first-child img {width:72px;height:72px}
+.web-results .stream-start {min-width:0;gap:14px}
+.web-results .stream-start img {width:48px;height:48px;border-radius:5px}
+.web-results .stream-start strong {font-size:15px}
+.web-results .stream-start span {font-size:13px}
+.web-results time {color:#c2bbcf;font-size:13px;font-variant-numeric:tabular-nums}
+.collection-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(145px,44%),1fr));gap:20px 15px;margin-bottom:24px}
+.collection-grid button {display:block;text-align:left;min-width:0}
+.collection-grid img {width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;margin-bottom:8px}
+.collection-grid button:hover img {outline:2px solid var(--purple)}
+.collection-grid strong,.collection-grid span {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.collection-grid span {font-size:13px;color:#c2bbcf;margin-top:4px}
+@media(max-width:540px){
+  .web-results .stream-start {gap:8px}
+  .web-results .stream-track:first-child img {width:54px;height:54px}
+  .web-results .stream-track:first-child strong {font-size:16px}
+  .web-results .stream-track {padding:0}
+  .web-results .stream-start time {display:none}
+}
